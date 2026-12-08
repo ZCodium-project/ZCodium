@@ -755,6 +755,24 @@
           }
         },
         {
+          "templateId": "worldrouter",
+          "templateNameMap": {
+            "zh-CN": "WorldRouter",
+            "en-US": "WorldRouter"
+          },
+          "config": {
+            "access": {
+              "type": "api-key",
+              "apiKeyManagementUrl": "https://router.worldclaw.ai"
+            },
+            "api": {
+              "type": "openai-chat-completions",
+              "baseUrl": "https://inference-api.worldrouter.ai/v1"
+            },
+            "builtinModelIds": ["claude-sonnet-4-6:value-lite", "deepseek-v4-flash"]
+          }
+        },
+        {
           "templateId": "cheapaimodel",
           "templateNameMap": {
             "zh-CN": "cheapaimodel",
@@ -6175,6 +6193,20 @@
         {
           "templateId": "cheaperinference",
           "modelId": "claude-sonnet-5",
+          "config": {
+            "enabled": true
+          }
+        },
+        {
+          "templateId": "worldrouter",
+          "modelId": "claude-sonnet-4-6:value-lite",
+          "config": {
+            "enabled": true
+          }
+        },
+        {
+          "templateId": "worldrouter",
+          "modelId": "deepseek-v4-flash",
           "config": {
             "enabled": true
           }
