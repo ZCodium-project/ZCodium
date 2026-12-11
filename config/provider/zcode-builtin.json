@@ -792,6 +792,24 @@
             },
             "builtinModelIds": ["StandardCompute", "deepseek/deepseek-v4.1-flash", "z-ai/glm-5.3"]
           }
+        },
+        {
+          "templateId": "nodecode",
+          "templateNameMap": {
+            "zh-CN": "Nodecode",
+            "en-US": "Nodecode"
+          },
+          "config": {
+            "access": {
+              "type": "api-key",
+              "apiKeyManagementUrl": "https://nodecode.ai/account/keys"
+            },
+            "api": {
+              "type": "openai-chat-completions",
+              "baseUrl": "https://api.nodecode.ai/v1"
+            },
+            "builtinModelIds": ["nodecode-cyber-v1"]
+          }
         }
       ],
       "providerRules": []
@@ -4405,6 +4423,28 @@
               }
             }
           }
+        },
+        {
+          "modelMatch": "nodecode-cyber-v1",
+          "apiTypeMatch": "openai-chat-completions",
+          "baseUrlMatch": "https://api\\.nodecode\\.ai/v1/?",
+          "config": {
+            "properties": {
+              "contextWindow": 1048576,
+              "inputFormat": {
+                "supportsImage": true
+              }
+            },
+            "optionSpecs": {
+              "maxOutputTokens": {
+                "max": 131072
+              },
+              "reasoningLevel": {
+                "values": ["disabled", "low", "medium", "high"],
+                "map": "{\"reasoning_effort\": reasoningLevel == \"disabled\" ? \"none\" : reasoningLevel}"
+              }
+            }
+          }
         }
       ],
       "templateModelRules": [
@@ -6210,6 +6250,13 @@
         {
           "templateId": "standardcompute",
           "modelId": "z-ai/glm-5.3",
+          "config": {
+            "enabled": true
+          }
+        },
+        {
+          "templateId": "nodecode",
+          "modelId": "nodecode-cyber-v1",
           "config": {
             "enabled": true
           }
