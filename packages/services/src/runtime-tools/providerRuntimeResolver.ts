@@ -1,7 +1,11 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, resolve as resolvePath } from "node:path";
-import { ZCODE_AGENT_RUNTIME, sanitizeZCodeRuntimeEnvInPlace } from "@zcode/shared";
+import {
+  ZCODE_AGENT_RUNTIME,
+  isPackagedDesktopRuntime,
+  sanitizeZCodeRuntimeEnvInPlace,
+} from "@zcode/shared";
 import { getDataBaseDir, getProviderWorkspaceConfigDir } from "../paths.js";
 import { buildRuntimeProcessEnvPatch } from "./runtimeCommandEnv.js";
 
@@ -74,10 +78,12 @@ export function buildCleanEnv(
   return env;
 }
 
-const packagedResourcesPath =
-  typeof (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath === "string"
-    ? (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath
+function getPackagedResourcesPath(): string | null {
+  const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
+  return typeof resourcesPath === "string" && resourcesPath.trim().length > 0
+    ? resourcesPath
     : null;
+}
 
 function resolveExistingPath(candidates: Array<string | null | undefined>): string | null {
   for (const candidate of candidates) {
@@ -121,6 +127,14 @@ export function findZCodeAgentRuntimeBinary(): string | null {
     return envPath;
   }
 
+  const packagedResourcesPath = getPackagedResourcesPath();
+  if (isPackagedDesktopRuntime()) {
+    // #106：桌面打包态只允许使用 App 自带 resources 内的运行时，禁止回退到 cwd 仓库或用户目录。
+    return resolveExistingPath([
+      packagedResourcesPath ? resolvePath(packagedResourcesPath, ...resourceSegments) : null,
+    ]);
+  }
+
   // import.meta.dirname 在打包后的 CJS bundle（zcode-server.cjs）中是 undefined，
   // 直接传给 resolvePath 会报 "paths[0]" argument must be of type string。
   // 这里做空值保护，只有 import.meta.dirname 存在时才构建对应的候选路径。
@@ -149,6 +163,14 @@ export function findZCodeAgentRuntimeNodeBundle(): string | null {
   const runtime = ZCODE_AGENT_RUNTIME;
   const entrySegments = runtime.resolveNodeBundleSegments();
   const resourceSegments = [runtime.bundledResourceDir, ...entrySegments];
+  const packagedResourcesPath = getPackagedResourcesPath();
+
+  if (isPackagedDesktopRuntime()) {
+    // #106：桌面打包态只允许使用 App 自带 resources/glm/zcode.cjs，绝不扫描 cwd 或外部目录。
+    return resolveExistingPath([
+      packagedResourcesPath ? resolvePath(packagedResourcesPath, ...resourceSegments) : null,
+    ]);
+  }
 
   // 与 findZCodeAgentRuntimeBinary 一致，打包后的 CJS bundle 里 import.meta.dirname 为 undefined，
   // 这里做空值保护后再构建仓库内候选路径。
@@ -172,10 +194,12 @@ export function findBinary(provider: string): string | null {
   if (provider !== "glm") {
     return null;
   }
-  // GLM 开发态：ZCODE_AGENT_WORKDIR 或相邻目录发现，返回源码入口路径作为 "binary"
-  const devEntry = findGlmDevEntry();
-  if (devEntry) {
-    return devEntry.agentPath;
+  if (!isPackagedDesktopRuntime()) {
+    // GLM 开发态：ZCODE_AGENT_WORKDIR 或相邻目录发现，返回源码入口路径作为 "binary"
+    const devEntry = findGlmDevEntry();
+    if (devEntry) {
+      return devEntry.agentPath;
+    }
   }
   return findZCodeAgentRuntimeBinary();
 }
