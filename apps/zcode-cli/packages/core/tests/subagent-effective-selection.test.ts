@@ -1,4 +1,6 @@
+import { readFile } from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
+import { parseAgentProfileFromMarkdown } from "@zcode/shared";
 import { resolveSubagentSelection } from "../src/runtime/helpers/subagent-selection.js";
 import { projectExecutionErrorPayload } from "../src/errors/error-payload.js";
 import { createErrorResult } from "../src/tool/executor/errors.js";
@@ -121,5 +123,34 @@ describe("显式 Subagent 选择使用注入的公共解析", () => {
         context: expect.objectContaining({ selectionIssue: "reasoning-level-not-supported" }),
       }),
     );
+  });
+
+  it("内置 visual-judge profile 不绑定官方账号模型，自动继承父会话模型 (#117)", async () => {
+    const content = await readFile(
+      new URL("../../presentations-plugin/agents/visual-judge.md", import.meta.url),
+      "utf8",
+    );
+    const parsed = parseAgentProfileFromMarkdown({
+      source: "user",
+      path: "presentations-plugin/agents/visual-judge.md",
+      content,
+    });
+    expect(parsed.profile?.modelSelection).toBeUndefined();
+    const parentSelection = { providerId: "deepseek", modelId: "deepseek-chat" };
+    const resolveSelection = vi.fn(() => ({
+      effectiveSelection: null,
+      selectionIssue: "account-connection-unavailable" as const,
+    }));
+    expect(
+      resolveSubagentSelection({
+        profileSelection: parsed.profile?.modelSelection,
+        parentSelection,
+        resolveSelection,
+      }),
+    ).toEqual({
+      hasConcreteModel: false,
+      selection: parentSelection,
+    });
+    expect(resolveSelection).not.toHaveBeenCalled();
   });
 });
