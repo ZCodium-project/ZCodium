@@ -2,6 +2,12 @@
 
 本索引从 v1.17.0 起维护；不补造此前版本的发布历史。每版完整说明在 `docs/releases/`，GitHub Release 使用对应版本文件作为正文。
 
+## v1.20.0
+
+新增 Nodecode（`nodecode-cyber-v1`）内置 API Key 预设；同步上游 v4.2.0 安全子集（directive 弯引号与单/三冒号容错、localhost URL 标点与主机名边界、Windows 文件锁等待、土耳其语插件名大写、远端安装阶段超时归类），遥测保持移除；修复内置 `visual-judge` 子智能体硬编码官方账号模型导致调用失败、切换模型后执行 `/compact` 仍用旧模型、未签名 macOS 设置页残留自动安装开关，以及桌面打包态 CLI 解析受启动 cwd 源码产物污染的问题。详见[完整发布说明](docs/releases/v1.20.0.md)。
+
+Adds the Nodecode (`nodecode-cyber-v1`) API-key preset, audited telemetry-free local fixes from upstream v4.2.0 (directive parsing tolerance and smart-quote line bounds, localhost preview URL punctuation and host boundaries, Windows delete-pending file lock retry, Turkish locale plugin display casing, and remote install-phase timeout classification), and fixes for built-in `visual-judge` subagent model inheritance, `/compact` honoring newly switched composer models, hiding the ineffective auto-install toggle in Settings on unsigned macOS builds, and isolating packaged desktop CLI resolution from source artifacts in the launch cwd. Telemetry remains removed. See the [release notes](docs/releases/v1.20.0.md).
+
 ## v1.19.0
 
 支持编辑历史用户消息并重发；新增 Standard Compute 与 MartLLM（原 UberLLM）预设；同步上游 v3.18.0 / v3.18.1 / v3.18.2 与 v4.0.0 独立 UI 修复；修复后台窗口提示丢失、工作流填充框滚动循环、Windows 打包解压与全仓换行归一。遥测保持移除。详见[完整发布说明](docs/releases/v1.19.0.md)。
