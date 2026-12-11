@@ -10,6 +10,7 @@ import {
   ZCODE_BUILD_COMMIT_ID_ENV,
   ZCODE_AGENT_RUNTIME,
   ZCODE_COMMIT,
+  ZCODE_DESKTOP_PACKAGED_ENV_KEY,
   ZCODE_DYNAMIC_WORKFLOW_MODE_ENV,
   ZCODE_ENV,
   ZCODE_PRODUCT_FLAVOR,
@@ -341,11 +342,18 @@ export function resolveRemoteAssetDirs(
 function resolveBundledZCodeAgentBinaryPath(): string | undefined {
   const runtime = ZCODE_AGENT_RUNTIME;
   const entrySegments = runtime.resolveEntrySegments(process.platform);
+  if (isElectronAppPackaged()) {
+    // Bug 原因（#106）：打包态若随包原生 binary 不存在（当前桌面用 Electron Node 跑 resources/glm/zcode.cjs），
+    // 旧候选链会继续向下落回 process.cwd()/bundled-agents，导致从源码仓库目录启动正式包时串用外部产物。
+    const packagedCandidate = join(
+      process.resourcesPath,
+      runtime.bundledResourceDir,
+      ...entrySegments,
+    );
+    return existsSync(packagedCandidate) ? packagedCandidate : undefined;
+  }
   const platformKey = resolvePlatformKeyForPackagedApp();
   const candidates = [
-    isElectronAppPackaged()
-      ? join(process.resourcesPath, runtime.bundledResourceDir, ...entrySegments)
-      : null,
     // desktop 开发态的启动 cwd 可能是 packages/desktop，也可能是仓库根，
     // 之前这里只按 import.meta.dirname 的相对路径推导 bundled-agents，
     // 这里补齐和 services 侧一致的多候选根目录，避免开发/构建/重启入口不同导致资源解析漂移。
@@ -372,7 +380,7 @@ function resolveBundledZCodeAgentBinaryPath(): string | undefined {
       runtime.bundledResourceDir,
       ...entrySegments,
     ),
-  ].filter((candidate): candidate is string => Boolean(candidate));
+  ];
 
   return candidates.find((candidate) => existsSync(candidate));
 }
@@ -528,12 +536,15 @@ export function buildHostProcessEnv(hostProcessLocalEnv: Record<string, string>)
   // 三层里有两层不写这个键，空对象无法覆盖 inheritedEnv，所以先无条件删掉继承值再按决策 spread 回去。
   // 少了这一行，production 包和 dev 的非法取值都会原样穿透到 Host。
   delete inheritedEnv[ZCODE_DYNAMIC_WORKFLOW_MODE_ENV];
+  // 打包态标记只由 Main 权威下发，绝不接受 shell 继承伪造（#106）。
+  delete inheritedEnv[ZCODE_DESKTOP_PACKAGED_ENV_KEY];
 
   return {
     ...inheritedEnv,
     // ZCode 运行时不再使用 NODE_ENV；它会被用户 shell、包管理器和测试框架复用。
     // 这里显式下发 ZCODE_RUNTIME_ENV，并在继承环境里清掉 NODE_ENV，避免 host/agent/Bash 被污染。
     [ZCODE_RUNTIME_ENV_KEY]: resolveHostProcessNodeEnv(),
+    ...(packagedDesktop ? { [ZCODE_DESKTOP_PACKAGED_ENV_KEY]: "1" } : {}),
     // 显式注入编译期产品身份，保证主进程与 host 的身份语义一致；地址独立解析。
     // inheritedEnv 从 .env 通用变量补齐 ZCode/ZAI 链接，未覆盖时统一使用线上默认值。
     ZCODE_ENV,
