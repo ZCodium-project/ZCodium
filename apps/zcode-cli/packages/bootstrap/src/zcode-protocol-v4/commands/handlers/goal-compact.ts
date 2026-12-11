@@ -7,6 +7,7 @@
 // - goalSession action:"set"（:1919，含重复 set 收敛 replace）→ sendGoalCommand
 // - goalSession action:"resume"（:1980）→ resumeGoal
 // - continueGoalAfterChange / runGoalContinuationInBackground（:2204-2269）→ 组内私有共用函数
+import type { TurnInputIntentMetadata } from "@zcode/contracts";
 import type {
   CommandEnvelope,
   CommandPayloadMap,
@@ -15,6 +16,7 @@ import type {
 import type { SteerTurnOptions, SubmitPromptOptions } from "../../../app/types.js";
 import { runWithSessionResidencyFinalization } from "../../../session-execution/index.js";
 import { inputIntentMetadata } from "../input-intent.js";
+import { V4PromptRejectedError } from "../prompt-turn.js";
 import { requireRecord } from "../record-access.js";
 import type { V4CommandCoreHost, V4SessionRecordView } from "../types.js";
 import {
@@ -57,6 +59,7 @@ async function compact(
   host: V4CommandCoreHost,
   envelope: CommandEnvelope,
 ): Promise<CommandResult | undefined> {
+  const payload = envelope.payload as CommandPayloadMap["compact"];
   const record = requireRecord(host, envelope.sessionId);
   const activeTurn = record.app.runtime.getActiveTurnInfo();
   const activeController = record.activeAbortController;
@@ -86,6 +89,7 @@ async function compact(
     const intent = inputIntentMetadata(envelope, {
       requestedDelivery: "queue",
       text: "/compact",
+      ...(payload.modelSelection ? { modelSelection: payload.modelSelection } : {}),
     });
     const queueOptions = {
       commandKind: "compact" as const,
@@ -113,7 +117,16 @@ async function compact(
     return undefined;
   }
 
-  await startManualCompact(host, record, envelope.commandId);
+  // Bug 原因（#114）：Composer 切模型只留在草稿态，等待下一次提交才同步到 runtime；
+  // 立即执行的 /compact 若不透传 modelSelection intent，Core 会继续用旧会话模型发起压缩请求。
+  const intent = payload.modelSelection
+    ? inputIntentMetadata(envelope, {
+        requestedDelivery: "startNow",
+        text: "/compact",
+        modelSelection: payload.modelSelection,
+      })
+    : undefined;
+  await startManualCompact(host, record, envelope.commandId, undefined, intent);
   return undefined;
 }
 
@@ -123,6 +136,7 @@ export async function startManualCompact(
   record: V4SessionRecordView,
   inputId: string,
   foregroundPromotionLeaseId?: string,
+  intent?: TurnInputIntentMetadata,
 ): Promise<void> {
   if (record.restoreWarning) {
     throw new V4GoalCompactRejectedError("restoreWarning", record.restoreWarning.message);
@@ -130,6 +144,21 @@ export async function startManualCompact(
   // 冷恢复后用户可能直接触发 /compact（不先经 sendText），compact 的后台模型请求
   // 同样需要模型就绪检查——钩子（见 types.ts）。
   await host.ensureModelReady?.(record);
+  const requestedSelection = intent?.modelSelection;
+  if (requestedSelection && typeof record.app.listModels === "function") {
+    const availableModels = record.app.listModels();
+    const exists = availableModels.some(
+      (model) =>
+        model.ref.providerId === requestedSelection.providerId &&
+        model.ref.modelId === requestedSelection.modelId,
+    );
+    if (!exists) {
+      throw new V4PromptRejectedError(
+        "modelUnavailable",
+        `Provider Registry 中不存在 Model: ${requestedSelection.providerId}/${requestedSelection.modelId}`,
+      );
+    }
+  }
   const abortController = new AbortController();
   // compact 的真实模型请求在后台执行，但 Stop 仍通过
   // record.activeAbortController 中断。不登记 controller，压缩中的请求会跑到自然结束。
@@ -140,6 +169,7 @@ export async function startManualCompact(
       abortController,
       foregroundPromotionLeaseId,
       inputId,
+      intent,
     }),
   ).catch(() => {
     // 后台 compact 的错误经事件流（CompactStarted/终态 marker）降级上报；兜底防 unhandled rejection。
@@ -153,6 +183,7 @@ async function runCompactTurnInBackground(
     abortController: AbortController;
     foregroundPromotionLeaseId?: string;
     inputId: string;
+    intent?: TurnInputIntentMetadata;
   },
 ): Promise<void> {
   const startedAt = Date.now();
@@ -167,6 +198,7 @@ async function runCompactTurnInBackground(
     await record.app.submitPrompt("/compact", {
       abortSignal: params.abortController.signal,
       inputId: params.inputId,
+      ...(params.intent ? { intent: params.intent } : {}),
     });
   } catch (error) {
     lifecycleStatus = params.abortController.signal.aborted ? "cancelled" : "failed";

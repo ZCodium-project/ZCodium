@@ -57,6 +57,16 @@ describe("zcode-protocol-v4 command", () => {
     });
   });
 
+  it("compact 接受可选 modelSelection 并保持空载荷向后兼容 (#114)", () => {
+    const modelSelection = modelSelectionSchema.parse({
+      providerId: "deepseek",
+      modelId: "deepseek-v4",
+      options: { reasoningLevel: "medium" },
+    });
+    expect(commandPayloadSchemas.compact.parse({})).toEqual({});
+    expect(commandPayloadSchemas.compact.parse({ modelSelection })).toEqual({ modelSelection });
+  });
+
   it("parses strict Highspeed message metadata on sendText", () => {
     const highspeedMeta = {
       schemaVersion: 1 as const,

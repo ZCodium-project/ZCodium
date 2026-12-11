@@ -10,6 +10,8 @@ export const ZCODE_AGENT_CA_CERT_ENV_KEY = "ZCODE_AGENT_CA_CERT";
 export const ZCODE_TOOL_ENV_PASSTHROUGH_ENV_KEY = "ZCODE_TOOL_ENV_PASSTHROUGH_JSON";
 /** Desktop Main 将服务端裁决的单功能灰度结果传给 Local/Remote Host。 */
 export const ZCODE_DESKTOP_CONTEXT_PROMPT_ENABLED_ENV = "ZCODE_DESKTOP_CONTEXT_PROMPT_ENABLED";
+/** Desktop Main 下发给 Local Host 的打包态标识；打包态隔离启动 cwd 内的源码/dist CLI 产物（#106）。 */
+export const ZCODE_DESKTOP_PACKAGED_ENV_KEY = "ZCODE_DESKTOP_PACKAGED";
 export const ZCODE_CUA_PRODUCT_HELPER_ENV_KEY = "ZCODE_CUA_PRODUCT_HELPER";
 export const ZCODE_CUA_BROKER_SOCKET_ENV_KEY = "ZCODE_CUA_PERMISSION_BROKER_SOCKET";
 /** Shared node_repl host marker; unlike the broker bearer values it is not a secret. */
@@ -29,6 +31,10 @@ type EnvRecord = Record<string, string | undefined>;
 export function isCuaDevModeRequested(env: EnvRecord = process.env): boolean {
   const explicit = env[ZCODE_CUA_DEV_MODE_ENV_KEY]?.trim().toLowerCase();
   return explicit === "1" || explicit === "true" || explicit === "on";
+}
+
+export function isPackagedDesktopRuntime(env: EnvRecord = process.env): boolean {
+  return env[ZCODE_DESKTOP_PACKAGED_ENV_KEY]?.trim() === "1";
 }
 
 export function isZCodeCuaInternalFeatureEnabled(env: EnvRecord = process.env): boolean {

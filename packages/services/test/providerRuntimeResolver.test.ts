@@ -4,9 +4,11 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   buildCleanEnv,
-  resolveProviderConfigDir,
   findBinary,
+  findZCodeAgentRuntimeNodeBundle,
+  resolveProviderConfigDir,
 } from "../src/runtime-tools/providerRuntimeResolver.js";
+import { resolveDefaultZCodeAgentCommand } from "../src/zcode-agent/zcodeAgentProcessManager.js";
 import { setDataBaseDir } from "../src/paths.js";
 
 function restoreEnv(name: string, value: string | undefined): void {
@@ -211,5 +213,87 @@ describe("providerRuntimeResolver clean env", () => {
 
     expect(env.PYTHONIOENCODING).toBe("utf-8");
     expect(env.PYTHONUTF8).toBe("1");
+  });
+});
+
+describe("packaged desktop CLI isolation (#106)", () => {
+  const originalCwd = process.cwd();
+  const originalPackaged = process.env.ZCODE_DESKTOP_PACKAGED;
+  const originalAgentCommand = process.env.ZCODE_AGENT_SERVER_COMMAND;
+  const originalGlmBinaryPath = process.env.GLM_BINARY_PATH;
+  const originalHome = process.env.HOME;
+  const originalResourcesPathDescriptor = Object.getOwnPropertyDescriptor(process, "resourcesPath");
+  const originalElectronDescriptor = Object.getOwnPropertyDescriptor(process.versions, "electron");
+  const createdDirs: string[] = [];
+
+  afterEach(() => {
+    process.chdir(originalCwd);
+    restoreEnv("ZCODE_DESKTOP_PACKAGED", originalPackaged);
+    restoreEnv("ZCODE_AGENT_SERVER_COMMAND", originalAgentCommand);
+    restoreEnv("GLM_BINARY_PATH", originalGlmBinaryPath);
+    restoreEnv("HOME", originalHome);
+    if (originalResourcesPathDescriptor) {
+      Object.defineProperty(process, "resourcesPath", originalResourcesPathDescriptor);
+    } else {
+      delete (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
+    }
+    if (originalElectronDescriptor) {
+      Object.defineProperty(process.versions, "electron", originalElectronDescriptor);
+    } else {
+      delete (process.versions as Record<string, string | undefined>).electron;
+    }
+    for (const dir of createdDirs.splice(0).reverse()) {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("打包态从包含本地 dist 的源码仓库 cwd 启动时，仍只使用 App 自带 resources/glm/zcode.cjs", () => {
+    delete process.env.ZCODE_AGENT_SERVER_COMMAND;
+    delete process.env.GLM_BINARY_PATH;
+    const sandbox = mkdtempSync(join(tmpdir(), "zcode-packaged-isolation-"));
+    createdDirs.push(sandbox);
+
+    const repoDir = join(sandbox, "repo");
+    const repoCliDist = join(repoDir, "apps", "zcode-cli", "packages", "cli", "dist", "zcode.cjs");
+    mkdirSync(join(repoDir, "apps", "zcode-cli", "packages", "cli", "dist"), { recursive: true });
+    writeFileSync(repoCliDist, "console.log('stale-dev-cli');\n");
+
+    const appResourcesDir = join(sandbox, "app-resources");
+    const bundledCli = join(appResourcesDir, "glm", "zcode.cjs");
+    mkdirSync(join(appResourcesDir, "glm"), { recursive: true });
+    writeFileSync(bundledCli, "console.log('packaged-cli');\n");
+
+    process.env.HOME = sandbox;
+    process.chdir(repoDir);
+    Object.defineProperty(process, "resourcesPath", { value: appResourcesDir, configurable: true });
+    Object.defineProperty(process.versions, "electron", { value: "41.0.0", configurable: true });
+
+    // 打包态：隔离 cwd 内的源码产物，命中 App resources/glm/zcode.cjs。
+    process.env.ZCODE_DESKTOP_PACKAGED = "1";
+    const packagedCommand = resolveDefaultZCodeAgentCommand({
+      workspacePath: repoDir,
+      workspaceKey: repoDir,
+    });
+    expect(realpathSync(packagedCommand?.args[0] ?? "")).toBe(realpathSync(bundledCli));
+
+    // 打包态负夹具：随包资源缺失时不静默回退到 cwd 源码产物或 ~/.zcodium/server/agents。
+    rmSync(bundledCli, { force: true });
+    mkdirSync(join(sandbox, ".zcodium", "server", "agents", "glm"), { recursive: true });
+    writeFileSync(
+      join(sandbox, ".zcodium", "server", "agents", "glm", "zcode.cjs"),
+      "console.log('user-dir-cli');\n",
+    );
+    expect(findZCodeAgentRuntimeNodeBundle()).toBeNull();
+    expect(
+      resolveDefaultZCodeAgentCommand({ workspacePath: repoDir, workspaceKey: repoDir }),
+    ).toBeNull();
+
+    // 开发态：保留从 cwd 源码仓库加载本地构建产物的体验。
+    delete process.env.ZCODE_DESKTOP_PACKAGED;
+    const devCommand = resolveDefaultZCodeAgentCommand({
+      workspacePath: repoDir,
+      workspaceKey: repoDir,
+    });
+    expect(realpathSync(devCommand?.args[0] ?? "")).toBe(realpathSync(repoCliDist));
   });
 });

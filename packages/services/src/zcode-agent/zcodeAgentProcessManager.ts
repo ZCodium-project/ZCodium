@@ -22,6 +22,7 @@ import {
   ZCODE_AGENT_RUNTIME,
   ZCODE_AGENT_PROVIDER,
   ZCODE_RUNTIME_ENV_KEY,
+  isPackagedDesktopRuntime,
   resolveWorkspaceKey,
   resolveZCodeRuntimeEnv,
   sanitizeZCodeRuntimeEnv,
@@ -447,11 +448,15 @@ export function resolveDefaultZCodeAgentCommand(
     );
   }
 
-  // 顺序：env 显式覆盖 → monorepo dev 源码/dist（dev 改源码立刻生效，不会被远端历史装的 native binary
-  // 抢先匹配）→ 桌面打包态 Electron Node runtime 跑 zcode.cjs → 已部署 native binary（远端 SSH 兜底）。
-  const bundled =
-    resolveBundledWorkspaceZCodeAgentCommand(context) ??
-    resolveElectronRuntimeZCodeAgentCommand(context);
+  // Bug 原因（#106）：此前未区分打包态与开发态，从源码仓库目录启动正式包时
+  // resolveBundledWorkspaceZCodeAgentCommand 会优先命中 cwd 下的 apps/zcode-cli/packages/cli/dist/zcode.cjs，
+  // 导致正式包串用外部源码产物与不同数据命名空间。
+  // 修复：桌面打包态（ZCODE_DESKTOP_PACKAGED=1）严格隔离 cwd 源码树，仅解析 App 自带 resources/glm 产物；
+  // 开发态与远端 SSH 保持既有顺序（monorepo dev 源码/dist → Electron Node bundle → 已部署 native binary）。
+  const bundled = isPackagedDesktopRuntime()
+    ? resolveElectronRuntimeZCodeAgentCommand(context)
+    : (resolveBundledWorkspaceZCodeAgentCommand(context) ??
+      resolveElectronRuntimeZCodeAgentCommand(context));
   return applyPresentationSurfaceToCommand(
     bundled
       ? { ...bundled, supportsStorageStartup: true }

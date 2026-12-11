@@ -96,6 +96,7 @@ export function registerPlatformIpcHandlers(options: {
   };
   getAutoUpdatePreferences: () => Promise<{
     autoDownloadAndInstallUpdates: boolean;
+    manualInstall?: boolean;
   }>;
   setAutoDownloadAndInstallUpdates: (enabled: boolean) => Promise<void>;
   syncAppSettings: (patch: ReturnType<typeof appSettingsPatchSchema.parse>) => void;

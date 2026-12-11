@@ -89,8 +89,20 @@ describe("zcode-file-citation parser", () => {
     ).toEqual([]);
   });
 
-  it("错配智能引号时 fail closed", () => {
+  it("错配智能引号时 fail closed，且跨行不吞掉后续指令与流式正文", () => {
     expect(extractZCodeFileCitations("::zcode-file-citation{path=“docs/report.pdf'}")).toEqual([]);
+
+    const mixed = [
+      '::zcode-file-citation{path=“docs/broken.pdf"}',
+      '::zcode-file-citation{path="docs/next.pdf" purpose="output"}',
+    ].join("\n");
+    expect(extractZCodeFileCitations(mixed).map((item) => item.path)).toEqual(["docs/next.pdf"]);
+
+    const streaming = projectZCodeFileCitations(
+      '前文\n::zcode-file-citation{path=“docs/broken.pdf"\n后续正文',
+      { streaming: true },
+    );
+    expect(streaming.visibleText).toContain("后续正文");
   });
 
   it("streaming 隐藏最后一行未闭合 citation，但不吞掉异常输出后的正文", () => {

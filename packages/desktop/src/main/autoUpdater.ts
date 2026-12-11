@@ -162,6 +162,10 @@ function canUseAutoUpdaterInCurrentRuntime(): boolean {
   return app.isPackaged || isDevAutoUpdateEnabled();
 }
 
+export function isManualUpdateInstallRequired(): boolean {
+  return requiresManualInstall();
+}
+
 function requiresManualInstall(): boolean {
   // #88：当前 macOS 正式发行未签名，Squirrel.Mac 不能自动安装。
   // 不能只修好 feed 就继续向用户提供无法完成的“重启以更新”。

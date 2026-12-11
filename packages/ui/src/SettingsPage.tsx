@@ -685,6 +685,7 @@ export function SettingsPage({
   ] = useState(true);
   const [receivePreviewUpdates, setReceivePreviewUpdates] = useState(false);
   const [autoDownloadAndInstallUpdates, setAutoDownloadAndInstallUpdates] = useState(false);
+  const [manualUpdateInstall, setManualUpdateInstall] = useState(false);
   const [messageStreamShowReasoning, setMessageStreamShowReasoning] = useState(true);
   const [messageStreamShowTodos, setMessageStreamShowTodos] = useState(false);
   const [toolGroupingExploreEnabled, setToolGroupingExploreEnabled] = useState(true);
@@ -797,6 +798,27 @@ export function SettingsPage({
       })
       .catch(() => {});
   }, [localHostServices.systemService, services.settingService]);
+
+  useEffect(() => {
+    if (!isDesktop || !platform.getAutoUpdatePreferences) {
+      setManualUpdateInstall(false);
+      return;
+    }
+    let cancelled = false;
+    // Bug 原因（#107）：设置页过去仅按 isDesktop 显示“自动下载并安装更新”开关，未消费主进程
+    // 的 manualInstall 能力（未签名 macOS 强制手动安装），导致设置开关与更新弹窗及真实行为矛盾。
+    void platform
+      .getAutoUpdatePreferences()
+      .then((preferences) => {
+        if (!cancelled) {
+          setManualUpdateInstall(preferences.manualInstall === true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isDesktop, platform]);
 
   useEffect(() => {
     if (!sharedSettings) {
@@ -1372,6 +1394,7 @@ export function SettingsPage({
                             }
                             receivePreviewUpdates={receivePreviewUpdates}
                             autoDownloadAndInstallUpdates={autoDownloadAndInstallUpdates}
+                            manualUpdateInstall={manualUpdateInstall}
                             dataBaseDir={dataBaseDir}
                             terminalInheritSystemProfile={terminalInheritSystemProfile}
                             terminalFontFamily={terminalFontFamily}

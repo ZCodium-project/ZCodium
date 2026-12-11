@@ -2546,6 +2546,11 @@ export function SessionPane({
       switch (command.kind) {
         case "compact":
           type = "compact";
+          // Bug 原因（#114）：Composer 切换模型只更新本地草稿，等到下次提交才随命令同步到 CLI；
+          // compact 之前始终发送空载荷，导致切到新模型后立即执行 /compact 仍使用旧会话模型。
+          if (submission?.modelSelection) {
+            payload = { modelSelection: submission.modelSelection };
+          }
           break;
         case "sendGoalCommand":
           type = "sendGoalCommand";

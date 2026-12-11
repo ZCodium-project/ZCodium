@@ -8,6 +8,7 @@ import zhCN from "@/i18n/locales/zh-CN.js";
 import enUS from "@/i18n/locales/en-US.js";
 import fa from "@/i18n/locales/fa.js";
 import { UpdateStatusDialogController } from "@/UpdateStatusDialogController.js";
+import { GeneralSectionContent } from "@/settingsPageHelpers.js";
 import { deriveUpdateStatusViewModel } from "@/updateStatusModel.js";
 import { toast } from "@/components/ui/toast.js";
 
@@ -166,5 +167,70 @@ describe("手动更新安装", () => {
       expect(messages["updateDialog.manualInstallDescription"]).toContain("Releases");
       expect(messages["updateDialog.manualInstallDescription"]).toContain("Intel");
     }
+  });
+
+  it("设置页常规分区：manualUpdateInstall=true 隐藏自动安装开关并说明手动安装，false 保留开关 (#107)", () => {
+    const baseProps = {
+      localePreference: "zh-CN" as const,
+      notificationEnabled: true,
+      notificationSoundEnabled: true,
+      closeToTrayOnWindows: false,
+      receivePreviewUpdates: false,
+      autoDownloadAndInstallUpdates: false,
+      dataBaseDir: "",
+      terminalInheritSystemProfile: true,
+      terminalFontFamily: "",
+      nativeSearchEnhancementsEnabled: true,
+      defaultHomeDir: "/Users/test",
+      isDesktop: true,
+      isWindowsDesktop: false,
+      setLocalePreference: vi.fn(),
+      setNotificationEnabled: vi.fn(),
+      setNotificationSoundEnabled: vi.fn(),
+      taskAutoArchiveEnabled: false,
+      taskAutoArchiveOlderThanDays: 7,
+      messageStreamShowReasoning: true,
+      messageStreamShowTodos: false,
+      toolGroupingExploreEnabled: true,
+      toolGroupingTerminalEnabled: true,
+      toolGroupingChangesEnabled: false,
+      zcodeInteractionBehavior: "queue" as const,
+      onDataBaseDirChange: vi.fn(async () => {}),
+      onSelectDataBaseDir: vi.fn(async () => {}),
+      onNativeSearchEnhancementsEnabledChange: vi.fn(async () => {}),
+      onTaskAutoArchiveEnabledChange: vi.fn(async () => {}),
+      onTaskAutoArchiveOlderThanDaysChange: vi.fn(async () => {}),
+      onCloseToTrayOnWindowsChange: vi.fn(async () => {}),
+      onReceivePreviewUpdatesChange: vi.fn(async () => {}),
+      onAutoDownloadAndInstallUpdatesChange: vi.fn(async () => {}),
+      onMessageStreamShowReasoningChange: vi.fn(async () => {}),
+      onMessageStreamShowTodosChange: vi.fn(async () => {}),
+      onToolGroupingExploreEnabledChange: vi.fn(async () => {}),
+      onToolGroupingTerminalEnabledChange: vi.fn(async () => {}),
+      onToolGroupingChangesEnabledChange: vi.fn(async () => {}),
+      onZCodeInteractionBehaviorChange: vi.fn(async () => {}),
+    };
+
+    const { rerender } = render(
+      createElement(GeneralSectionContent, {
+        ...baseProps,
+        manualUpdateInstall: true,
+      }),
+    );
+    expect(
+      screen.queryByRole("switch", { name: zhCN["settings.autoDownloadAndInstallUpdates"] }),
+    ).toBeNull();
+    expect(screen.getByText(zhCN["updateDialog.manualInstallDescription"])).toBeTruthy();
+
+    rerender(
+      createElement(GeneralSectionContent, {
+        ...baseProps,
+        manualUpdateInstall: false,
+      }),
+    );
+    expect(
+      screen.getByRole("switch", { name: zhCN["settings.autoDownloadAndInstallUpdates"] }),
+    ).toBeTruthy();
+    expect(screen.queryByText(zhCN["updateDialog.manualInstallDescription"])).toBeNull();
   });
 });

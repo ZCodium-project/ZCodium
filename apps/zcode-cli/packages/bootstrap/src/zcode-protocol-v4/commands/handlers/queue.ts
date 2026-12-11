@@ -232,7 +232,18 @@ async function sendQueuedNow(
       throw new V4QueueItemReservedError(payload.queueItemId);
     }
     if (queueItem.kind === "compact") {
-      await startManualCompact(host, record, queueItem.sourceCommandId, foregroundPromotionLeaseId);
+      // Bug 原因（#114）：排队中的 /compact 已冻结提交时的 modelSelection；
+      // 提升时须把 TurnInputIntentMetadata 透传给 startManualCompact，否则仍用旧会话模型执行压缩。
+      const intent = queueItem.modelSelection
+        ? inputIntentMetadataFromQueueItem(queueItem, "/compact")
+        : undefined;
+      await startManualCompact(
+        host,
+        record,
+        queueItem.sourceCommandId,
+        foregroundPromotionLeaseId,
+        intent,
+      );
       leaseReleaseOwnedByBackground = true;
     } else if (queueItem.kind === "sendGoalCommand") {
       const intent = inputIntentMetadataFromQueueItem(queueItem, objective ?? queueItem.text);

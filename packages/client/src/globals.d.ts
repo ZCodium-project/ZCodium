@@ -346,9 +346,10 @@ declare global {
       cancelUpdateDownload?(): Promise<void>;
       /** 打开或聚焦独立更新窗口 */
       openUpdateStatusWindow?(): Promise<void>;
-      /** 读取自动更新偏好 */
+      /** 读取自动更新偏好与能力 */
       getAutoUpdatePreferences?(): Promise<{
         autoDownloadAndInstallUpdates: boolean;
+        manualInstall?: boolean;
       }>;
       /** 写入“自动下载并安装更新”偏好 */
       setAutoDownloadAndInstallUpdates?(enabled: boolean): Promise<void>;
