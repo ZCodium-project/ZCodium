@@ -81,6 +81,7 @@ import {
   getAutoUpdaterState,
   hydratePendingPostUpdateReleaseNotes,
   initAutoUpdater,
+  isManualUpdateInstallRequired,
   onAutoUpdaterStateChanged,
   refreshAutoUpdaterReleaseChannel,
   resolveUpdateFeedSourceFromStartupConfig,
@@ -1036,8 +1037,13 @@ function syncImmediateAppSettings(patch: Partial<AppSettings>) {
 
 async function getAutoUpdatePreferences() {
   const settings = await mainSettingService.get();
+  const manualInstall = isManualUpdateInstallRequired();
   return {
-    autoDownloadAndInstallUpdates: settings.autoDownloadAndInstallUpdates ?? false,
+    // #107：与更新弹窗共用同一手动安装能力判定；未签名 macOS 始终不下发可自动安装的假态。
+    autoDownloadAndInstallUpdates: manualInstall
+      ? false
+      : (settings.autoDownloadAndInstallUpdates ?? false),
+    ...(manualInstall ? { manualInstall: true } : {}),
   };
 }
 

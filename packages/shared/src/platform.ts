@@ -1187,9 +1187,11 @@ export interface IPlatformService {
   /** 打开桌面端独立更新窗口；非桌面端可不实现并回退到内嵌弹窗 */
   openUpdateStatusWindow?(): Promise<void>;
 
-  /** 读取桌面端自动更新偏好；非桌面端可返回默认值 */
+  /** 读取桌面端自动更新偏好与能力；非桌面端可返回默认值 */
   getAutoUpdatePreferences?(): Promise<{
     autoDownloadAndInstallUpdates: boolean;
+    /** true 表示当前包不支持原生自动安装（如未签名 macOS），设置页应隐藏自动安装开关并说明手动安装。 */
+    manualInstall?: boolean;
   }>;
 
   /** 写入“以后自动下载并安装更新”偏好；非桌面端可 no-op */

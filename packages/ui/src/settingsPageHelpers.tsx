@@ -57,6 +57,7 @@ export function GeneralSectionContent({
   desktopChromiumHardwareAccelerationEnabled = true,
   receivePreviewUpdates,
   autoDownloadAndInstallUpdates,
+  manualUpdateInstall = false,
   dataBaseDir,
   terminalInheritSystemProfile = true,
   terminalFontFamily = "",
@@ -122,6 +123,8 @@ export function GeneralSectionContent({
   desktopChromiumHardwareAccelerationEnabled?: boolean;
   receivePreviewUpdates: boolean;
   autoDownloadAndInstallUpdates: boolean;
+  /** true 时表示当前安装包仅支持手动更新（如未签名 macOS），隐藏自动安装开关并说明原因（#107）。 */
+  manualUpdateInstall?: boolean;
   dataBaseDir: string;
   terminalInheritSystemProfile: boolean;
   terminalFontFamily: string;
@@ -611,25 +614,37 @@ export function GeneralSectionContent({
                 />
               }
             />
-            <SettingsRow
-              label={intl.formatMessage({
-                id: "settings.autoDownloadAndInstallUpdates",
-              })}
-              description={intl.formatMessage({
-                id: "settings.autoDownloadAndInstallUpdatesDescription",
-              })}
-              control={
-                <Switch
-                  aria-label={intl.formatMessage({
-                    id: "settings.autoDownloadAndInstallUpdates",
-                  })}
-                  checked={autoDownloadAndInstallUpdates}
-                  onCheckedChange={(checked) => {
-                    void onAutoDownloadAndInstallUpdatesChange(checked);
-                  }}
-                />
-              }
-            />
+            {manualUpdateInstall ? (
+              <SettingsRow
+                label={intl.formatMessage({
+                  id: "settings.autoDownloadAndInstallUpdates",
+                })}
+                description={intl.formatMessage({
+                  id: "updateDialog.manualInstallDescription",
+                })}
+                control={null}
+              />
+            ) : (
+              <SettingsRow
+                label={intl.formatMessage({
+                  id: "settings.autoDownloadAndInstallUpdates",
+                })}
+                description={intl.formatMessage({
+                  id: "settings.autoDownloadAndInstallUpdatesDescription",
+                })}
+                control={
+                  <Switch
+                    aria-label={intl.formatMessage({
+                      id: "settings.autoDownloadAndInstallUpdates",
+                    })}
+                    checked={autoDownloadAndInstallUpdates}
+                    onCheckedChange={(checked) => {
+                      void onAutoDownloadAndInstallUpdatesChange(checked);
+                    }}
+                  />
+                }
+              />
+            )}
           </>
         ) : null}
         <SettingsRow
