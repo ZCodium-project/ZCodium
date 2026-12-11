@@ -1,8 +1,12 @@
 import {
+  CODE_COMMENT_DIRECTIVE_NAME,
   extractAssistantDirectives,
   findAssistantDirectivePrefixStart,
   findMarkdownCodeRanges,
   findUnclosedAssistantDirectiveStart,
+  MODEL_TOLERANT_DIRECTIVE_NAMES,
+  MODEL_TOLERANT_DIRECTIVE_PREFIX_OPTIONS,
+  MODEL_TOLERANT_DIRECTIVE_SYNTAX,
   overlapsAssistantTextRanges,
 } from "@/lib/assistantDirectiveParser.js";
 import {
@@ -34,8 +38,6 @@ export interface AssistantCodeCommentProjection {
   visibleText: string;
 }
 
-const CODE_COMMENT_DIRECTIVE_NAME = "code-comment";
-
 function parsePositiveInteger(value: string | undefined): number | undefined {
   if (!value || !/^\d+$/.test(value)) return undefined;
   const parsed = Number.parseInt(value, 10);
@@ -49,7 +51,14 @@ function parsePriority(value: string | undefined): AssistantCodeCommentPriority 
 
 export function extractAssistantCodeComments(content: string): AssistantCodeComment[] {
   const protectedRanges = findMarkdownCodeRanges(content);
-  return extractAssistantDirectives(content, CODE_COMMENT_DIRECTIVE_NAME).flatMap((directive) => {
+  // Bug 原因：上游 v4.2.0 同步已将 code-comment 纳入 MODEL_TOLERANT_DIRECTIVE_NAMES，
+  // zcodeFileCitation 流式投影也按该名单隐藏 `:code-` 前缀，但本文件遗漏 opt-in，导致
+  // 单/三冒号与中文弯引号写法在流式隐藏后终态仍回显原文。统一复用 MODEL_TOLERANT_DIRECTIVE_SYNTAX。
+  return extractAssistantDirectives(
+    content,
+    CODE_COMMENT_DIRECTIVE_NAME,
+    MODEL_TOLERANT_DIRECTIVE_SYNTAX,
+  ).flatMap((directive) => {
     if (
       !directive.parameters ||
       overlapsAssistantTextRanges(directive.start, directive.start + 1, protectedRanges)
@@ -123,6 +132,7 @@ export function projectAssistantCodeComments(
       content,
       CODE_COMMENT_DIRECTIVE_NAME,
       protectedRanges,
+      MODEL_TOLERANT_DIRECTIVE_SYNTAX,
     );
     if (unclosedStart !== null) {
       // 流式尾部如果直接交给 Markdown，会在闭合前把内部协议原文闪给用户。
@@ -130,13 +140,9 @@ export function projectAssistantCodeComments(
     } else {
       const prefixStart = findAssistantDirectivePrefixStart(
         content,
-        [CODE_COMMENT_DIRECTIVE_NAME, "zcode-file-citation"],
+        MODEL_TOLERANT_DIRECTIVE_NAMES,
         protectedRanges,
-        {
-          minimumSingleColonPrefixLength: ":zcode".length,
-          singleColonDirectiveNames: ["zcode-file-citation"],
-          tripleColonDirectiveNames: ["zcode-file-citation"],
-        },
+        MODEL_TOLERANT_DIRECTIVE_PREFIX_OPTIONS,
       );
       if (prefixStart !== null) {
         replacements.push({ start: prefixStart, end: content.length, replacement: "" });
