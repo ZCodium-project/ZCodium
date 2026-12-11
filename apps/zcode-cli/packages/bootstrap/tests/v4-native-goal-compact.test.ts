@@ -117,7 +117,9 @@ describe("v4 原生 compact", () => {
       options: { reasoningLevel: "medium" },
     };
     const app = makeApp({
-      listModels: vi.fn().mockReturnValue([{ ref: { providerId: "provider-b", modelId: "model-b" } }]),
+      listModels: vi
+        .fn()
+        .mockReturnValue([{ ref: { providerId: "provider-b", modelId: "model-b" } }]),
     });
     const record = makeRecord({ app });
     await new V4CommandExecutor(makeHost(record)).execute(
@@ -162,7 +164,9 @@ describe("v4 原生 compact", () => {
 
     // 不可用模型在启动后台 compact 前即拒绝。
     const missingApp = makeApp({
-      listModels: vi.fn().mockReturnValue([{ ref: { providerId: "provider-a", modelId: "model-a" } }]),
+      listModels: vi
+        .fn()
+        .mockReturnValue([{ ref: { providerId: "provider-a", modelId: "model-a" } }]),
     });
     const missingRecord = makeRecord({ app: missingApp });
     await expect(
