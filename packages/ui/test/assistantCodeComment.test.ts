@@ -31,16 +31,51 @@ describe("assistant code-comment parser", () => {
     ]);
   });
 
-  it("默认不为 code-comment 放宽智能引号语法", () => {
+  it("兼容单/三冒号、中文智能引号，并在弯引号跨行未闭合时 fail closed", () => {
     expect(
-      extractAssistantCodeComments("::code-comment{title=“标题” body=“正文” file=“src/main.ts”}"),
+      extractAssistantCodeComments(
+        [
+          "::code-comment{title=“标题” body=‘正文’ file=“src/main.ts”}",
+          ':code-comment{title="Single" body="Colon" file="src/single.ts"}',
+          ':::code-comment{title="Triple" body="Colon" file="src/triple.ts"}',
+          '::::code-comment{title="TooMany" body="Ignored" file="src/ignored.ts"}',
+        ].join("\n"),
+      ),
     ).toMatchObject([
       {
-        title: "“标题”",
-        body: "“正文”",
-        file: "“src/main.ts”",
+        title: "标题",
+        body: "正文",
+        file: "src/main.ts",
+      },
+      {
+        title: "Single",
+        body: "Colon",
+        file: "src/single.ts",
+      },
+      {
+        title: "Triple",
+        body: "Colon",
+        file: "src/triple.ts",
       },
     ]);
+
+    // 弯引号漏闭合符时遇到换行立即断开，不能吞掉下一条 directive，流式投影也不能吞掉后续正文。
+    const malformedThenValid = [
+      '::code-comment{title=“修复" body="broken" file="src/a.ts"}',
+      '::code-comment{title="下一条" body="保留”有效" file="src/b.ts"}',
+    ].join("\n");
+    expect(extractAssistantCodeComments(malformedThenValid)).toMatchObject([
+      {
+        title: "下一条",
+        body: "保留”有效",
+        file: "src/b.ts",
+      },
+    ]);
+    const streamingBrokenSmartQuote = projectAssistantCodeComments(
+      '前文\n::code-comment{title=“漏闭合"\n后续正文必须可见',
+      { streaming: true },
+    );
+    expect(streamingBrokenSmartQuote.visibleText).toContain("后续正文必须可见");
   });
 
   it("允许 body 中包含 Markdown 反引号和 directive 样例文本，不产生嵌套伪卡片", () => {
@@ -105,7 +140,10 @@ describe("assistant code-comment parser", () => {
       "::",
       "::code",
       "::code-comment",
+      ":code-comm",
+      ":::code-comm",
       '::code-comment{title="partial" body="still streaming',
+      ':code-comment{title="partial" body="still streaming',
       ":::zcode-file-cit",
     ];
 
@@ -124,11 +162,8 @@ describe("assistant code-comment parser", () => {
       projectAssistantCodeComments("```text\n::code-comment\n```", { streaming: true }).visibleText,
     ).toContain("::code-comment");
     expect(
-      projectAssistantCodeComments(
-        ':code-comment{title="Legacy" body="must stay strict" file="src/a.ts"}',
-        { streaming: false },
-      ).comments,
-    ).toEqual([]);
+      projectAssistantCodeComments("时间 10:code 不应被误吞", { streaming: true }).visibleText,
+    ).toBe("时间 10:code 不应被误吞");
   });
 
   it("构建 workspace 内卡片并拒绝相对越界和 workspace 外绝对路径", () => {

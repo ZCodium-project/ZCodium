@@ -132,6 +132,31 @@ describe("buildAssistantPreviewCards", () => {
     ]);
   });
 
+  it("中文全角标点截断 localhost URL 且不把外网子域名误判为本机", () => {
+    const cards = buildAssistantPreviewCards(
+      [
+        "面板（http://127.0.0.1:8000/admin）里给模型查看。",
+        "中文路径【http://localhost:3000/报告.html】可访问。",
+        "外网地址 http://localhost.example.com/x 和 http://127.0.0.1.evil.test/y 不应出卡。",
+      ].join("\n"),
+      "/workspace",
+    );
+
+    expect(cards).toMatchObject([
+      {
+        type: "website",
+        title: "报告.html",
+        url: "http://localhost:3000/报告.html",
+      },
+      {
+        type: "website",
+        title: "admin",
+        url: "http://127.0.0.1:8000/admin",
+      },
+    ]);
+    expect(cards).toHaveLength(2);
+  });
+
   it("builds markdown cards from links and raw paths without duplicates", () => {
     const cards = buildAssistantPreviewCards(
       [
