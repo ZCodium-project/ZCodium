@@ -731,6 +731,43 @@ describe("v4 原生 sendQueuedNow", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
+  it("提升携带 modelSelection 的 queued compact 时透传提交模型 (#114)", async () => {
+    const modelSelection = {
+      providerId: "provider-b",
+      modelId: "model-b",
+      options: { reasoningLevel: "low" },
+    };
+    const app = makeApp();
+    const record = makeRecord({ app });
+    const host = makeHost(record, {
+      getQueueItem: vi.fn().mockReturnValue(
+        queueItem({
+          queueItemId: "q-compact-model",
+          sourceCommandId: "source-compact-model",
+          kind: "compact",
+          text: "/compact",
+          attachments: [],
+          modelSelection,
+        }),
+      ),
+      recordPersistentCommandFact: vi.fn().mockResolvedValue(undefined),
+    });
+    await new V4CommandExecutor(host).execute(
+      envelope("sendQueuedNow", { queueItemId: "q-compact-model" }),
+    );
+    expect(app.submitPrompt).toHaveBeenCalledWith(
+      "/compact",
+      expect.objectContaining({
+        inputId: "source-compact-model",
+        intent: expect.objectContaining({
+          kind: "compact",
+          modelSelection,
+        }),
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
   it("运行中会话：stop（只 abort 不 await）→ 轮询等 finally 释放锁 → 重发", async () => {
     const calls: string[] = [];
     const app = makeApp({

@@ -110,6 +110,69 @@ describe("v4 原生 compact", () => {
     expect(host.legacyMutations).toEqual(["session_compacted"]);
   });
 
+  it("携带 modelSelection 时立即执行与入队都透传新模型，且不可用模型在启动前拒绝 (#114)", async () => {
+    const switchedSelection = {
+      providerId: "provider-b",
+      modelId: "model-b",
+      options: { reasoningLevel: "medium" },
+    };
+    const app = makeApp({
+      listModels: vi.fn().mockReturnValue([{ ref: { providerId: "provider-b", modelId: "model-b" } }]),
+    });
+    const record = makeRecord({ app });
+    await new V4CommandExecutor(makeHost(record)).execute(
+      envelope("compact", { modelSelection: switchedSelection }),
+    );
+    expect(app.submitPrompt).toHaveBeenCalledWith(
+      "/compact",
+      expect.objectContaining({
+        inputId: "cmd-1",
+        intent: expect.objectContaining({
+          kind: "compact",
+          text: "/compact",
+          modelSelection: switchedSelection,
+          requestedDelivery: "startNow",
+        }),
+      }),
+    );
+    await settle();
+
+    // busy 排队时同样冻结 modelSelection 到 QueueItem intent。
+    const busyApp = makeApp({
+      runtime: {
+        getActiveTurnInfo: vi
+          .fn()
+          .mockReturnValue({ kind: "primaryTurn", queueLength: 0, steerable: true }),
+      },
+    });
+    const busyRecord = makeRecord({ app: busyApp, activeAbortController: new AbortController() });
+    await new V4CommandExecutor(makeHost(busyRecord)).execute(
+      envelope("compact", { modelSelection: switchedSelection }),
+    );
+    expect(busyApp.steerTurn).toHaveBeenCalledWith(
+      "/compact",
+      expect.objectContaining({
+        commandKind: "compact",
+        intent: expect.objectContaining({
+          kind: "compact",
+          modelSelection: switchedSelection,
+        }),
+      }),
+    );
+
+    // 不可用模型在启动后台 compact 前即拒绝。
+    const missingApp = makeApp({
+      listModels: vi.fn().mockReturnValue([{ ref: { providerId: "provider-a", modelId: "model-a" } }]),
+    });
+    const missingRecord = makeRecord({ app: missingApp });
+    await expect(
+      new V4CommandExecutor(makeHost(missingRecord)).execute(
+        envelope("compact", { modelSelection: switchedSelection }),
+      ),
+    ).rejects.toMatchObject({ reasonCode: "modelUnavailable" });
+    expect(missingApp.submitPrompt).not.toHaveBeenCalled();
+  });
+
   it("释放 active lock 后，state mutation 收尾完成前仍持有 residency lease", async () => {
     let finishCompact!: () => void;
     let finishMutation!: () => void;
