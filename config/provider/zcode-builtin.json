@@ -810,6 +810,24 @@
             },
             "builtinModelIds": ["nodecode-cyber-v1"]
           }
+        },
+        {
+          "templateId": "atlara",
+          "templateNameMap": {
+            "zh-CN": "Atlara",
+            "en-US": "Atlara"
+          },
+          "config": {
+            "access": {
+              "type": "api-key",
+              "apiKeyManagementUrl": "https://cloud.atlara.ai"
+            },
+            "api": {
+              "type": "openai-chat-completions",
+              "baseUrl": "https://api.atlara.ai/v1"
+            },
+            "builtinModelIds": ["DeepSeek-V4.1-Flash", "GLM-5.3"]
+          }
         }
       ],
       "providerRules": []
@@ -4445,6 +4463,18 @@
               }
             }
           }
+        },
+        {
+          "modelMatch": "(?:DeepSeek-V4\\.1-Flash|GLM-5\\.3)",
+          "apiTypeMatch": "openai-chat-completions",
+          "baseUrlMatch": "https://api\\.atlara\\.ai/v1/?",
+          "config": {
+            "optionSpecs": {
+              "reasoningLevel": {
+                "map": "{\"reasoning_effort\": reasoningLevel == \"disabled\" ? \"none\" : reasoningLevel}"
+              }
+            }
+          }
         }
       ],
       "templateModelRules": [
@@ -6257,6 +6287,20 @@
         {
           "templateId": "nodecode",
           "modelId": "nodecode-cyber-v1",
+          "config": {
+            "enabled": true
+          }
+        },
+        {
+          "templateId": "atlara",
+          "modelId": "DeepSeek-V4.1-Flash",
+          "config": {
+            "enabled": true
+          }
+        },
+        {
+          "templateId": "atlara",
+          "modelId": "GLM-5.3",
           "config": {
             "enabled": true
           }
