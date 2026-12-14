@@ -376,7 +376,27 @@ jobs:
         if: matrix.target == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y rpm xz-utils libarchive-tools fakeroot
+          sudo apt-get install -y rpm xz-utils libarchive-tools fakeroot squashfs-tools
+
+      # electron-builder 26.8.1 的 appimage@1.0.2 工具集自带 mksquashfs wrapper：
+      # wrapper 会把内置的旧 libm 注入 LD_LIBRARY_PATH，Ubuntu 22.04+ 的 basename
+      # 等系统命令会因 GLIBC 版本不匹配直接失败。这里复用工具集校验过的静态 runtime
+      # 与运行库，mksquashfs 改用系统 squashfs-tools，避免旧 libm 污染系统命令。
+      - name: Prepare FUSE3 AppImage tools
+        if: matrix.target == 'linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools_dir="$RUNNER_TEMP/appimage-tools-fuse3"
+          archive="$RUNNER_TEMP/appimage-tools-runtime-20251108.tar.gz"
+          mkdir -p "$tools_dir"
+          curl -fsSL --retry 3 -o "$archive" \
+            "https://github.com/electron-userland/electron-builder-binaries/releases/download/appimage%401.0.2/appimage-tools-runtime-20251108.tar.gz"
+          echo "a784a8c26331ec2e945c23d6bdb14af5c9df27f5939825d84b8709c61dc81eb0  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$tools_dir"
+          cp "$(command -v mksquashfs)" "$tools_dir/mksquashfs"
+          chmod +x "$tools_dir/mksquashfs"
+          echo "APPIMAGE_TOOLS_PATH=$tools_dir" >> "$GITHUB_ENV"
 
       - name: Bundle desktop app
         env:

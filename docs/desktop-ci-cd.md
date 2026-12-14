@@ -220,6 +220,8 @@ sockets are minted as random `broker-<hex>.sock` files; do not hard-code
 
 Linux 打包产出 `AppImage`、`deb`、`rpm` 三种安装包，x64 / arm64 双架构。`deb` 与 `rpm` 的 packageName 均按 flavor 拆分（`zcode` / `zcode-preview`），避免系统包管理器把另一 flavor 的安装当成升级替换。`latest.yml` 与 electron-updater 在 Linux 上固定以 AppImage 作为更新产物，`deb` / `rpm` 只做首次安装分发，不参与自更新；`upload-oss.sh` 解析更新元数据时也强制校验更新产物必须是 AppImage。
 
+AppImage 运行时使用 electron-builder 的 `appimage@1.0.2` 工具集（type2-runtime 20251108）：运行时静态链接 libfuse 3.15，并自动探测 `fusermount` / `fusermount3`，因此不再要求目标系统安装 `libfuse2`，同一产物同时适用于 FUSE2 / FUSE3 环境。Linux 构建机需安装 `squashfs-tools`；CI 通过 `APPIMAGE_TOOLS_PATH` 复用校验过 sha256 的工具集解包内容（runtime 与运行库），但将 `mksquashfs` 替换为系统版本，避免工具集 beta wrapper 把内置旧 libm 注入 `LD_LIBRARY_PATH` 后让 `basename` 等系统命令因 GLIBC 版本不匹配失败。
+
 rpm 面向 RHEL 8+（glibc 2.28）基线。整包 glibc 下限按 ELF `GLIBC_*` symbol version 实测：随包 node-pty prebuild 与 `bfs` / `ugrep` 为 2.28，Electron 41 主二进制为 2.25，`rg` 为 musl 静态无 glibc 依赖，整体 floor = 2.28；Ubuntu 20.04+、Debian 10+、RHEL 8+/9 均满足，CentOS 7、Ubuntu 18.04、Amazon Linux 2 不在支持范围。rpm 产物文件名复用统一 `artifactName` 模板，electron-builder 对 rpm/deb 使用包管理器架构名（`x86_64` / `amd64` / `aarch64`）落盘，Preview flavor 带 `_TEST` 后缀；`ci-collect-artifacts` 收集阶段统一归一化为 `-linux-x64` / `-linux-arm64` 命名（扩展名无关，`.rpm` 同样生效），`upload-oss.sh` 按归一化名收集，其扩展名 pattern 均已包含 `.rpm`。
 
 rpm Requires 在 electron-builder 默认集（gtk3、nss、libnotify、libXScrnSaver、libXtst、xdg-utils、at-spi2-core、libuuid）之外，通过 `rpm.fpm` 追加 `mesa-libgbm` 与 `alsa-lib`：这两个库是 Electron ELF 的 DT_NEEDED 实际依赖但不在默认集内，最小化 RHEL 上装完会因 `libgbm.so.1` 缺失无法启动（rockylinux:8 容器实测）；必须用 fpm `-d` 追加而不是 `depends`，后者会整组替换默认 Requires。rockylinux:8 冒烟链路已完成：rpm 元数据（flavor 包名 / `x86_64` arch 映射）、dnf 依赖解析安装、无显示环境 `ELECTRON_RUN_AS_NODE` 运行、随包 `bfs` / `ugrep` / `rg` 执行、安装树全量 ELF glibc 扫描（max = 2.28）全部通过。
