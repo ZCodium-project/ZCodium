@@ -35,4 +35,4 @@ Linux `.deb` / `.rpm` 安装包会通过系统级 desktop entry 注册 `zcode://
 
 ## 边界
 
-这次只修 AppImage 协议回调二次启动参数丢失，不改变 OAuth state 路由、单实例转发和 `.deb` 协议注册语义。若用户环境仍需要 `chrome-sandbox` SUID 或 `libfuse2`，安装文档需要单独说明。
+这次只修 AppImage 协议回调二次启动参数丢失，不改变 OAuth state 路由、单实例转发和 `.deb` 协议注册语义。若用户环境仍需要 `chrome-sandbox` SUID，安装文档需要单独说明；AppImage 运行时已改为静态链接 libfuse3 的 type2-runtime，不再要求宿主安装 `libfuse2`。

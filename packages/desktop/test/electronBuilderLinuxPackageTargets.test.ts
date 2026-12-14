@@ -18,6 +18,13 @@ describe("electron-builder Linux 打包目标", () => {
     );
   });
 
+  it("AppImage 使用静态链接 libfuse3 的运行时，兼容只装 libfuse3 的系统", () => {
+    // 默认 appimagetool 运行时动态链接 libfuse.so.2，Ubuntu 22.04+ 等只带 libfuse3
+    // 的环境会启动失败；appimage@1.0.2 的 type2-runtime 静态链接 libfuse 3.15，
+    // 并自动探测 fusermount/fusermount3，不再要求宿主安装 libfuse2。
+    expect(desktopBuilderConfig.toolsets?.appimage).toBe("1.0.2");
+  });
+
   it("Linux 同时产出 AppImage、deb、rpm 与 pacman 安装包", () => {
     const targets = desktopBuilderConfig.linux?.target ?? [];
 
