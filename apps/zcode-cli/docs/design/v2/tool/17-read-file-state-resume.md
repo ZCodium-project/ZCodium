@@ -17,19 +17,19 @@ session 里模型多次 `Read limit` 后继续 `Write` 仍失败，直到完整 
 ## Resume 契约
 
 普通 `resume` 不新增独立持久化表，也不把 read-state 写入 provider-visible history。
-它从当前 active transcript 重建 runtime-local `readFileState`。Read state 至少包含
-模型看到的 `content`、`offset`、`limit`、`isPartialView` 和用于 stale guard 的时间戳；
-恢复来源只允许使用 completed tool part metadata 里持久化的结构化 read-state，其中时间戳
-使用 `mtimeMs`，并同时保留文件系统 adapter 暴露的 `revisionId`：
+它从当前 active transcript 重建 runtime-local `readFileState`。内存 read-state 至少包含
+`path`、`content`、`offset`、`limit`、`isPartialView` 和用于 stale guard 的时间戳 / 大小 /
+`revisionId`；恢复来源只允许使用 completed tool part metadata 里持久化的结构化
+read-state，其中时间戳使用 `mtimeMs`，并同时保留文件系统 adapter 暴露的 `revisionId`：
 
 - 只扫描 compact / rewind 后仍 active 的 message。
 - 成功的 full `Read` 会恢复；如果该 full `Read` 被 token cap 截断，则恢复为
   `isPartialView: true` 的最新状态。显式带 `offset` 或 `limit` 的历史 `Read` 不恢复，
   也不清除同文件更早恢复出的 full `Read` 状态。
-- 成功的 `Write` 会用 tool input 的完整 `content` 和 completed tool part 的结束时间恢复
-  为当前文件状态。
-- 成功的 `Edit` 会从当前磁盘重新读取文件内容和 mtime，恢复为当前文件状态；如果文件已
-  删除或不可读，则跳过该条恢复，不阻断 session resume。
+- 成功的 `Write` / `Edit` 用完成时持久化的 metadata snapshot 恢复当前文件状态（以
+  `mtimeMs` / `sizeBytes` / `revisionId` 为 freshness 依据，`readAtMs` 使用 completed
+  tool part 的结束时间），不在 resume 时读取当前磁盘，避免把外部手动保存误认证为
+  agent 已读。
 - 恢复过程只影响本 runtime 的文件 mutation guard，不产生新的模型消息、stream 事件或
   app protocol 字段。
 
@@ -42,6 +42,26 @@ same-runtime 读取语义：
 - stale fallback 只有 strict full read 可以在 mtime 前进但内容相同的情况下放行；range
   read 遇到 mtime 前进必须要求重新读取。
 
+## 持久化体积约束
+
+`readFileState` 的 `content` 只有在 `Read` 条目上才有恢复用途：compact 后注入模型的
+`resume_referenced_session_context` 会使用其全文。`Write` / `Edit` / `CreateWorkflow` /
+`AmendWorkflow` / `FillWorkflowHole` 条目在 resume 后只参与 read-before-write / stale
+校验，该判断只依赖 `revisionId`、`mtimeMs`、`sizeBytes`。因此这些非 `Read` 工具写入
+metadata 时：
+
+- `content` 固定为空字符串，并带 `contentOmitted: true` 标记；
+- `path`、`offset`、`limit`、`isPartialView`、`readAtMs`、`revisionId`、`mtimeMs`、
+  `sizeBytes` 保持原样；缺少 `mtimeMs` / `sizeBytes` / `revisionId` 时仍不写 metadata；
+- `Read` 条目继续持久化完整 `content`。
+
+这样避免同一文件每次编辑都把改后的全文复制进会话库。代价是 resume 后非 `Read` 恢复
+条目不再具备「mtime 前进但 `content` 相同」的 strict full read 放行依据，可能多报一次
+stale 要求模型重新 `Read`；该情况可恢复，接受该语义。
+
+兼容性：`schemaVersion` 保持 `1`，`contentOmitted` 是可选字段；旧条目带完整 `content`
+仍按原逻辑解析和恢复，新条目对旧版本仍表现为合法的空字符串 `content`。
+
 ## ZCode 实现边界
 
 `AgentRuntime` 持有一个 session 生命周期内共享的 `ReadFileStateMap`，构造
@@ -52,14 +72,15 @@ read-state hydrator 必须独立于 UI、desktop service 和远控 replayable st
 `SessionStorePort.messages()` 返回的 tool parts 和当前 `FileSystemPort`，不新增
 `@zcode/protocol` 字段，不改变 desktop continuous 或 web remote replayable 的消息流。
 
-成功 full `Read` 的 completed tool part metadata 需要额外保存一个 versioned
-`readFileState` snapshot：
+`Read` / `Write` / `Edit`（以及共用同一生成路径的 workflow 写工具）的 completed tool
+part metadata 需要额外保存一个 versioned `readFileState` snapshot：
 
-- `tool: "Read"`，避免其他 tool metadata 被误用。
+- `tool` 为对应的持久化工具名，避免其他 tool metadata 被误用。
 - `schemaVersion`，用于后续兼容演进。
 - `path`、`content`、`offset`、`limit`、`isPartialView`、`mtimeMs`、`sizeBytes`、
   `revisionId`，对应 runtime `ReadFileStateEntry` 的可恢复字段；`mtimeMs`、
-  `sizeBytes` 和 `revisionId` 必须完整存在，否则该 metadata 不参与恢复。
+  `sizeBytes` 和 `revisionId` 必须完整存在，否则该 metadata 不参与恢复。非 `Read`
+  条目的 `content` 按「持久化体积约束」省略为 `""` 并带 `contentOmitted: true`。
 - `readAtMs`，使用 tool completed time 作为恢复后的水位时间。
 
 resume 恢复优先级：
@@ -68,8 +89,8 @@ resume 恢复优先级：
    结构化 snapshot。
 2. `metadata.readFileState` 缺失或缺少 `mtimeMs` / `revisionId` / `sizeBytes` 时跳过
    该历史 `Read`，不从 `state.output` 字符串解析 cat-n 文本。
-3. 成功的 `Write` / `Edit` 仍可恢复当前文件状态；`Write` 来自 tool input 的完整
-   `content`，`Edit` 来自 resume 当下的文件系统读取。
+3. 成功的 `Write` / `Edit` 仍可恢复当前文件状态；两者都来自 completed tool part
+   持久化的 metadata snapshot，不在 resume 时读取当前磁盘。
 
 代码注释需要说明两个容易误判的点：
 
@@ -88,4 +109,8 @@ resume 恢复优先级：
 - same-runtime range `Read` 后，文件未变化时 `Write` 可通过未读 guard。
 - `isPartialView` read-state 仍被 `Write` 和 `Edit` 拒绝。
 - compact / rewind 后，只有 active message 里的 tool 结果会恢复 read-state。
+- 成功的 `Write` / `Edit` / workflow 写工具 metadata 只保存空 `content` 与
+  `contentOmitted: true`，不包含改后全文；`Read` metadata 仍保留完整 `content`。
+- 用省略 `content` 的 `Write` / `Edit` metadata 恢复后，文件未变化时下一次 `Write` /
+  `Edit` 仍通过读后写与 stale 校验；旧数据里带完整 `content` 的条目照常恢复。
 - Windows drive-letter path normalization 保持现有行为。

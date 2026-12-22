@@ -73,6 +73,30 @@ describe("Edit tool contract", () => {
     expect(writeSpy).toHaveBeenCalledTimes(1);
   });
 
+  it("allows Edit with a resumed read state whose full content was omitted", async () => {
+    const file = join(tmpDir, "resumed-omitted-content.txt");
+    const original = "old line\nkept line\n";
+    const fs = createMemoryFileSystem({ [file]: original });
+    const context = contextWith(fs, {
+      readFileState: createReadFileState(file, "", {
+        mtimeMs: 1,
+        revisionContent: original,
+      }),
+    });
+
+    const output = await editHandler(
+      { file_path: file, old_string: "old line", new_string: "new line" },
+      context,
+    );
+
+    expect(fs.files.get(file)).toBe("new line\nkept line\n");
+    expect(output).toMatchObject({
+      filePath: file,
+      oldString: "old line",
+      newString: "new line",
+    });
+  });
+
   it("replaces all matches when replace_all is true", async () => {
     const file = join(tmpDir, "replace-all.txt");
     const fs = createMemoryFileSystem({ [file]: "foo\nfoo\nkeep\n" });
