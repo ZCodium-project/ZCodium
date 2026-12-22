@@ -241,6 +241,31 @@ describe("Write model-result harness", () => {
     });
   });
 
+  it("allows writes with a resumed read state whose full content was omitted", async () => {
+    const file = join(tmpDir, "resumed-omitted-content.txt");
+    const fs = createMemoryFileSystem({
+      [file]: "current content\n",
+    });
+    const readFileState = createReadFileState(file, "", {
+      revisionContent: "current content\n",
+    });
+
+    const result = await writeForModel(
+      {
+        file_path: file,
+        content: "replacement\n",
+      },
+      contextWith(fs, { readFileState }),
+    );
+
+    expect(fs.files.get(file)).toBe("replacement\n");
+    expect(result.output).toMatchObject({
+      type: "update",
+      filePath: file,
+      originalFile: "current content\n",
+    });
+  });
+
   it("rejects writes when content changes inside the same millisecond", async () => {
     const file = join(tmpDir, "same-ms-content-change-default.txt");
     const fs = createMemoryFileSystem({

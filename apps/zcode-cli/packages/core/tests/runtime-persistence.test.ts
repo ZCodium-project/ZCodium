@@ -1734,7 +1734,8 @@ describe("AgentRuntime session persistence", () => {
       completedWrite?.state.status === "completed" ? completedWrite.state.metadata : undefined,
     ).toMatchObject({
       readFileState: {
-        content: "after write\n",
+        content: "",
+        contentOmitted: true,
         path: file,
         schemaVersion: 1,
         tool: "Write",
@@ -1746,7 +1747,8 @@ describe("AgentRuntime session persistence", () => {
       completedEdit?.state.status === "completed" ? completedEdit.state.metadata : undefined,
     ).toMatchObject({
       readFileState: {
-        content: "after edit\n",
+        content: "",
+        contentOmitted: true,
         path: file,
         schemaVersion: 1,
         tool: "Edit",

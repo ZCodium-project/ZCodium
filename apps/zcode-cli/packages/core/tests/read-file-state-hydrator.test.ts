@@ -376,6 +376,73 @@ describe("read file state hydrator", () => {
     });
   });
 
+  it("restores Write and Edit states whose full content was omitted from metadata", async () => {
+    const sessionID = createSessionId("hydrate-read-state-write-edit-content-omitted");
+    const writeFile = join(workspaceRoot, "omitted-written.ts");
+    const editFile = join(workspaceRoot, "omitted-edited.ts");
+    const readFileState: ReadFileStateMap = new Map();
+    const writeContent = "written content\n";
+    const editContent = "edited from metadata\n";
+
+    const result = await hydrateReadFileStateFromSession({
+      messages: [
+        assistantToolMessage(sessionID, "assistant-write-edit-content-omitted", 10, [
+          completedToolPart(
+            sessionID,
+            "assistant-write-edit-content-omitted",
+            "tool-write-omitted",
+            "Write",
+            {
+              input: { file_path: writeFile, content: writeContent },
+              metadata: readStateMetadata(writeFile, "", {
+                contentOmitted: true,
+                sizeBytes: Buffer.byteLength(writeContent, "utf8"),
+                tool: "Write",
+              }),
+              output: "The file has been updated successfully.",
+            },
+          ),
+          completedToolPart(
+            sessionID,
+            "assistant-write-edit-content-omitted",
+            "tool-edit-omitted",
+            "Edit",
+            {
+              input: { file_path: editFile, old_string: "old", new_string: "edited" },
+              metadata: readStateMetadata(editFile, "", {
+                contentOmitted: true,
+                sizeBytes: Buffer.byteLength(editContent, "utf8"),
+                tool: "Edit",
+              }),
+              output: "The file has been updated successfully.",
+            },
+          ),
+        ]),
+      ],
+      readFileState,
+      workingDirectory: workspaceRoot,
+      workspaceRoot,
+    });
+
+    expect(result.restoredCount).toBe(2);
+    expect(readFileState.get(createReadFileStateKey(writeFile, 1, undefined))).toMatchObject({
+      content: "",
+      isPartialView: false,
+      mtimeMs: 1,
+      path: writeFile,
+      revisionId: `rev:${writeFile}:${Buffer.byteLength(writeContent, "utf8")}:1`,
+      sizeBytes: Buffer.byteLength(writeContent, "utf8"),
+    });
+    expect(readFileState.get(createReadFileStateKey(editFile, 1, undefined))).toMatchObject({
+      content: "",
+      isPartialView: false,
+      mtimeMs: 1,
+      path: editFile,
+      revisionId: `rev:${editFile}:${Buffer.byteLength(editContent, "utf8")}:1`,
+      sizeBytes: Buffer.byteLength(editContent, "utf8"),
+    });
+  });
+
   it("only restores tool state from messages after the active compaction boundary", async () => {
     const sessionID = createSessionId("hydrate-read-state-compact");
     const oldFile = join(workspaceRoot, "old.ts");
@@ -500,16 +567,19 @@ function readStateMetadata(
   filePath: string,
   content: string,
   options: {
+    contentOmitted?: boolean;
     isPartialView?: boolean;
     limit?: number;
     offset?: number;
+    sizeBytes?: number;
     tool?: "Read" | "Write" | "Edit";
   } = {},
 ): Record<string, unknown> {
-  const sizeBytes = Buffer.byteLength(content, "utf8");
+  const sizeBytes = options.sizeBytes ?? Buffer.byteLength(content, "utf8");
   return {
     readFileState: {
       content,
+      ...(options.contentOmitted ? { contentOmitted: true } : {}),
       isPartialView: options.isPartialView ?? false,
       ...(options.limit === undefined ? {} : { limit: options.limit }),
       mtimeMs: 1,

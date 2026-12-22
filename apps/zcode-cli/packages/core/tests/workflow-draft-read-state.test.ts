@@ -146,8 +146,11 @@ interface Session {
 }
 
 /** 一个会话：同一张 readFileState 贯穿前后两次工具调用，和真实 runtime 一样。 */
-function session(cwd: string, port: DynamicWorkflowRunPort): Session {
-  const readFileState: ReadFileStateMap = new Map();
+function session(
+  cwd: string,
+  port: DynamicWorkflowRunPort,
+  readFileState: ReadFileStateMap = new Map(),
+): Session {
   const sessionId = createSessionId("draft-read-state");
   const turnId = createTurnId("draft-read-state");
   const traceContext = createRootTraceContext({ sessionId, turnId });
@@ -274,9 +277,11 @@ describe("an inline draft counts as written by the model", () => {
     expect(created.readFileStateMetadata).toMatchObject({
       tool: "CreateWorkflow",
       path: draft,
-      content: BROKEN_SCRIPT,
+      content: "",
+      contentOmitted: true,
       isPartialView: false,
     });
+    expect(JSON.stringify(created.readFileStateMetadata)).not.toContain(BROKEN_SCRIPT);
 
     const restored: ReadFileStateMap = new Map();
     const messages = [
@@ -308,7 +313,12 @@ describe("an inline draft counts as written by the model", () => {
     expect(result.restoredCount).toBe(1);
     const entry = findLatestReadFileState(restored, draft);
     expect(entry?.sourceTool).toBe("CreateWorkflow");
-    expect(entry?.content).toBe(BROKEN_SCRIPT);
+    expect(entry?.content).toBe("");
     expect(entry?.mtimeMs).toBe(findLatestReadFileState(s.readFileState, draft)?.mtimeMs);
+
+    const resumedSession = session(cwd, stubRunPort(), restored);
+    const edited = await resumedSession.call("Edit", editInput(draft));
+    expect(edited.success).toBe(true);
+    expect(readFileSync(draft, "utf8")).toBe(`const broken: number = ${FIXED_LITERAL};`);
   });
 });

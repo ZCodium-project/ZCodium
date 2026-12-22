@@ -134,7 +134,9 @@ function restoreMetadataToolState(
   if (!isHistoricalFullReadWindow(metadata)) return false;
 
   // Write/Edit 的历史 tool part 不能在 resume 时读取当前磁盘来“补全”状态；
-  // 外部手动保存会被误认证为 agent 已读。这里只恢复成功时持久化的完整快照。
+  // 外部手动保存会被误认证为 agent 已读。这里只恢复成功时持久化的快照：
+  // freshness 字段支撑读后写与 stale 校验，非 Read 条目的 content 持久化时已省略
+  // （为空串，见 read-file-state-metadata.ts）。
   setFullReadState(readFileState, metadata.path, metadata.content, {
     isPartialView: metadata.isPartialView,
     mtimeMs: normalizeReadFileStateMtimeMs(metadata.mtimeMs),

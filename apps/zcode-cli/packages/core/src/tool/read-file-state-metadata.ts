@@ -17,7 +17,10 @@ export interface PersistedReadFileStateMetadata {
   schemaVersion: typeof READ_FILE_STATE_METADATA_SCHEMA_VERSION;
   tool: PersistedReadFileStateTool;
   path: string;
+  // Read 条目保存模型看到的全文（compact 后的 resume 上下文会用到）；
+  // 非 Read 条目只保存 freshness 字段，content 为空串并带 contentOmitted: true。
   content: string;
+  contentOmitted?: boolean;
   offset?: number;
   limit?: number;
   isPartialView: boolean;
@@ -67,11 +70,17 @@ export function createReadFileStateMetadataFromEntry(input: {
     return undefined;
   }
 
+  // 修复原因：Write/Edit/Workflow 恢复后只参与 read-before-write 与 stale 校验，依据是
+  // revisionId / mtimeMs / sizeBytes；只有 Read 条目会在 compact 后的 resume 上下文里用到全文。
+  // 持久化完整正文会让同一文件每次编辑都把改后的全文复制进会话库（占量最大的单一 metadata）。
+  const contentOmitted = input.toolName !== "Read";
+
   return {
     schemaVersion: READ_FILE_STATE_METADATA_SCHEMA_VERSION,
     tool: input.toolName,
     path: entry.path,
-    content: entry.content,
+    content: contentOmitted ? "" : entry.content,
+    ...(contentOmitted ? { contentOmitted: true } : {}),
     ...(entry.offset === undefined ? {} : { offset: entry.offset }),
     ...(entry.limit === undefined ? {} : { limit: entry.limit }),
     isPartialView: entry.isPartialView,
@@ -114,12 +123,14 @@ export function parseReadFileStateMetadata(
   }
   const offset = numberField(readState, "offset");
   const limit = numberField(readState, "limit");
+  const contentOmitted = booleanField(readState, "contentOmitted");
 
   return {
     schemaVersion: READ_FILE_STATE_METADATA_SCHEMA_VERSION,
     tool,
     path,
     content,
+    ...(contentOmitted === true ? { contentOmitted: true } : {}),
     ...(offset === undefined ? {} : { offset }),
     ...(limit === undefined ? {} : { limit }),
     isPartialView,
