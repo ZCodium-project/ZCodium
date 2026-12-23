@@ -29,6 +29,10 @@ const DEFAULT_RUNTIME_PROCESS_ENV_WAIT_TIMEOUT_MS = 4_500;
 export function createWindow(options: {
   iconPath: string;
   preloadPath: string;
+  /** 启动期露面标题；缺省时回落到页面 <title>（仅测试/兼容路径）。 */
+  windowTitle?: string;
+  /** 启动期进程名标签；子进程靠 --stealth-tag 各自注入。 */
+  stealthProcessTag?: string;
   logger: { info: (...args: unknown[]) => void; warn: (...args: unknown[]) => void };
   forceQuitRef: { current: boolean };
   handleBeforeClose?: (win: BrowserWindow, label: string) => boolean;
@@ -81,6 +85,8 @@ export function createWindow(options: {
   const win = createBrowserWindow({
     iconPath: options.iconPath,
     preloadPath: options.preloadPath,
+    title: options.windowTitle,
+    stealthProcessTag: options.stealthProcessTag,
     bootstrap: {
       restoreSession: options.bootstrap?.restoreSession ?? true,
       supportsSettings: options.bootstrap?.supportsSettings ?? true,

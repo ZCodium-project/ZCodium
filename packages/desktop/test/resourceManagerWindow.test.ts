@@ -2,6 +2,7 @@ import {
   formatZCodeAgentProcessName,
   formatZCodeGpuProcessName,
   formatZCodeHostProcessName,
+  formatZCodeMainProcessName,
   formatZCodeRendererProcessName,
   formatZCodeUtilityProcessName,
   HostMessageTypes,
@@ -119,7 +120,7 @@ describe("resourceManagerWindow", () => {
       const snapshot = await module.buildResourceUsageSnapshot({ includeHosts: false });
       const byPid = new Map(snapshot.processes.map((row) => [row.pid, row]));
       expect(byPid.get(mainPid)).toMatchObject({
-        name: "zcode-main",
+        name: formatZCodeMainProcessName(),
         category: "base",
         groupKey: "main",
         cpuPercent: 1.2,

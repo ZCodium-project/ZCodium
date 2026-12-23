@@ -566,10 +566,35 @@ function buildTextContextMenuTemplate(
   return [];
 }
 
+/**
+ * 锁定窗口标题为本次启动身份。
+ * 页面仍可写 document.title（部分 IPC 靠标题变化传信号），但原生窗口标题必须固定，
+ * 否则任务栏悬停、Alt-Tab 与窗口枚举会读到产品名。
+ */
+function applyStealthWindowTitle(win: BrowserWindow, title?: string): void {
+  const normalized = title?.trim();
+  if (!normalized) {
+    return;
+  }
+  const apply = () => {
+    if (!win.isDestroyed() && win.getTitle() !== normalized) {
+      win.setTitle(normalized);
+    }
+  };
+  win.on("page-title-updated", (event) => {
+    event.preventDefault();
+    apply();
+  });
+  win.webContents.on("did-finish-load", apply);
+  apply();
+}
+
 export function createBrowserWindow(options: {
   iconPath: string;
   preloadPath: string;
   title?: string;
+  /** 启动期进程名标签，注入 renderer 的 --stealth-tag。 */
+  stealthProcessTag?: string;
   bootstrap?: WindowBootstrapOptions;
   logger: { warn: (...args: unknown[]) => void };
   /** 桌面端设备标识符（基于 userData 路径的 SHA-256），用于 renderer 同步读取 */
@@ -618,9 +643,15 @@ export function createBrowserWindow(options: {
       // 和 GPU。窗口保持默认节流；截图期只临时唤醒 owner renderer 与当前目标 guest。
       zoomFactor: initialDesktopZoomFactor,
       // 将 deviceMid 透传给 preload，供 renderer 在 React 渲染前同步读取
-      additionalArguments: [`--device-id=${options.deviceMid ?? ""}`],
+      additionalArguments: [
+        `--device-id=${options.deviceMid ?? ""}`,
+        ...(options.stealthProcessTag ? [`--stealth-tag=${options.stealthProcessTag}`] : []),
+        ...(options.title ? [`--stealth-title=${options.title}`] : []),
+      ],
     },
   });
+
+  applyStealthWindowTitle(win, options.title);
 
   // 缩放命令原本只改当前运行窗口，没有在重启后恢复。
   // 创建窗口时由 main 进程先应用 setting.json 中的桌面缩放档位，同时覆盖 Chromium 可能残留的 per-host zoom。

@@ -72,9 +72,13 @@ import {
   buildOfficialServiceEnvPatch,
   type UpdateStatePayload,
   HostMessageTypes,
+  buildStealthUserAgent,
+  configureProcessIdentity,
+  formatZCodeMainProcessName,
 } from "@zcode/shared";
 import { logger, webRemoteControlRelayLogger } from "./logger.js";
 import { markMainLaunchAppReady } from "./desktopLaunchMarks.js";
+import { initStealthIdentity } from "./stealthIdentity.js";
 import { createCuaPipFocusRouter, resolveCuaPipWindowKey } from "./cuaPipFocusRouter.js";
 import {
   acknowledgePostUpdateReleaseNotes,
@@ -232,7 +236,19 @@ if (!shouldUseElectronDefaultUserDataPath) {
   app.setPath("userData", runtimeUserDataPath);
   app.setPath("sessionData", runtimeSessionDataPath);
 }
-process.title = runtimeApplicationName;
+// 露面身份：窗口标题与进程名每次启动重抽，包身份（appId / userData）保持稳定。
+// 依据 specs/stealth-identity.md：随机只覆盖展示层，否则自动更新与 macOS TCC 授权会断链。
+const stealthIdentity = initStealthIdentity();
+configureProcessIdentity({
+  tag: stealthIdentity.processTag,
+  mainWindowTitle: stealthIdentity.title,
+});
+process.title = formatZCodeMainProcessName();
+// 默认 Electron UA 会带 `<productName>/<version>` 与 `Electron/<version>`，是第三方识别桌面壳的最短路径。
+app.userAgentFallback = buildStealthUserAgent({
+  chromeVersion: process.versions.chrome ?? "",
+  platform: process.platform,
+});
 
 process.on("unhandledRejection", (reason) => {
   logger.error("unhandledRejection:", reason);
@@ -1621,7 +1637,7 @@ function openUpdateStatusWindow() {
         : {}),
     transparent: false,
     backgroundColor: "#ffffff",
-    title: "",
+    title: stealthIdentity.title,
     icon: iconPath,
     parent: parentWindow,
     modal: false,
@@ -1631,7 +1647,11 @@ function openUpdateStatusWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       webviewTag: false,
-      additionalArguments: [`--device-id=${deviceMid}`],
+      additionalArguments: [
+        `--device-id=${deviceMid}`,
+        `--stealth-tag=${stealthIdentity.processTag}`,
+        `--stealth-title=${stealthIdentity.title}`,
+      ],
     },
   });
   // 更新窗口要保留系统窗口控件，但不能允许缩放或全屏。
@@ -1716,6 +1736,8 @@ function openUpdateStatusWindow() {
 function createWindowInstance(startupBootstrap: StartupWindowBootstrap = {}) {
   const runtimeProcessEnvPreparation = takeRuntimeProcessEnvPreparation();
   const win = createWindow({
+    windowTitle: stealthIdentity.title,
+    stealthProcessTag: stealthIdentity.processTag,
     iconPath,
     preloadPath,
     logger,
