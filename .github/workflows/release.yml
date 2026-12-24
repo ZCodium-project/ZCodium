@@ -600,60 +600,10 @@ jobs:
           for pattern in \
             '^[0-9a-f]{64}  zcodium-[^ ]+\.tar\.gz$' \
             '^[0-9a-f]{64}  install\.sh$' \
-            '^[0-9a-f]{64}  .+\.dmg \
-            '^[0-9a-f]{64}  ZCodium-[^ ]+\.zip$' \
-            '^[0-9a-f]{64}  ZCodium-[^ ]+\.exe$' \
-            '^[0-9a-f]{64}  ZCodium-[^ ]+\.AppImage$'; do
-            if ! grep -Eq "$pattern" sha256.txt; then
-              echo "::error::sha256.txt is missing an entry matching $pattern"
-              exit 1
-            fi
-          done
-
-      - name: Upload merged checksum file
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release.outputs.tag }}
-        run: |
-          set -euo pipefail
-          # 本 job 不做 checkout：工作目录没有 git 仓库，gh 无法从 remote 推断目标仓库，
-          # 必须显式 --repo（其余 job 靠 checkout 提供上下文，此处不重复拉取仓库）。
-          for attempt in 1 2 3; do
-            if gh release upload "$TAG" sha256.txt --clobber --repo "$GITHUB_REPOSITORY"; then
-              exit 0
-            fi
-            echo "::warning::gh release upload failed (attempt $attempt/3), retrying in 10s"
-            sleep 10
-          done
-          echo "::error::gh release upload failed after 3 attempts"
-          exit 1
-
-  # 只有 CLI、桌面/远端产物、校验和与唯一更新清单收口都成功才公开；任一失败保持 draft，
-  # 由人工排查后重跑或删除，避免不完整的版本出现在 Releases 与官网下载页。
-  # keep_draft=true（上游审计自动构建的测试版）：即使全部成功也保持 draft，不公开、不进入自动更新。
-  publish:
-    needs: [release, build, desktop, remote-assets, checksums, update-metadata]
-    if: ${{ always() && inputs.keep_draft != true && needs.release.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.desktop.result == 'success' || needs.desktop.result == 'skipped') && (needs['remote-assets'].result == 'success' || needs['remote-assets'].result == 'skipped') && (needs.checksums.result == 'success' || needs.checksums.result == 'skipped') && (needs['update-metadata'].result == 'success' || (inputs.build_artifacts != true && needs['update-metadata'].result == 'skipped')) }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Publish release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release.outputs.tag }}
-          PRERELEASE: ${{ inputs.prerelease }}
-        run: |
-          set -euo pipefail
-          args=(--draft=false --repo "$GITHUB_REPOSITORY")
-          if [ "$PRERELEASE" = "true" ]; then
-            args+=(--prerelease)
-          else
-            args+=(--latest)
-          fi
-          gh release edit "$TAG" "${args[@]}"
- \
-            '^[0-9a-f]{64}  ZCodium-[^ ]+\.zip$' \
-            '^[0-9a-f]{64}  ZCodium-[^ ]+\.exe$' \
-            '^[0-9a-f]{64}  ZCodium-[^ ]+\.AppImage$'; do
+            '^[0-9a-f]{64}  .+\.dmg$' \
+            '^[0-9a-f]{64}  .+\.zip$' \
+            '^[0-9a-f]{64}  .+\.exe$' \
+            '^[0-9a-f]{64}  .+\.AppImage$'; do
             if ! grep -Eq "$pattern" sha256.txt; then
               echo "::error::sha256.txt is missing an entry matching $pattern"
               exit 1
