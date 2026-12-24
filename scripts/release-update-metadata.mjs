@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { createReadStream, readFileSync } from "node:fs";
 import { lstat, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -33,13 +33,25 @@ function validVersion(version) {
   );
 }
 
+// 产物名前缀跟随桌面端 productName（见 packages/desktop/scripts/desktop-product-identity.mjs），
+// 不能写死旧产品名，否则改名后 stage 阶段找不到任何安装包。
+let cachedProductName = null;
+function resolveArtifactProductName() {
+  if (cachedProductName) return cachedProductName;
+  const raw = readFileSync(new URL("../packages/desktop/package.json", import.meta.url), "utf-8");
+  const parsed = JSON.parse(raw);
+  const name = typeof parsed.productName === "string" ? parsed.productName.trim() : "";
+  cachedProductName = name || "ZCodium";
+  return cachedProductName;
+}
+
 function layout(platform, arch, version) {
   validVersion(version);
   requireValue(
     targets.includes(`${platform}-${arch}`),
     `Unsupported release target: ${platform}-${arch}`,
   );
-  const prefix = `ZCodium-${version}`;
+  const prefix = `${resolveArtifactProductName()}-${version}`;
   if (platform === "mac")
     return {
       metadata: "latest-mac.yml",
