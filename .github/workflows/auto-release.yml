@@ -1,8 +1,12 @@
-# 上游自动构建：定时检查 zai-org/ZCode 是否有新 commit，有则合并到 sync 分支并触发 Release 工作流出包（draft 预发布）。
-# 与 upstream-audit.yml 的区别：本工作流不发 issue / PR，只负责"有更新就出包"。
+# 自动出包：
+# - 每次 main 收到提交（含上游同步 PR 合并）→ 自动触发 Release 工作流构建预发布包（draft）。
+# - 定时检查 zai-org/ZCode 是否有新提交；有则在 fork 开 issue 提醒同步（不自动 merge：
+#   上游与 fork 已在 third-party/*、vitest.config.ts 等多处冲突，自动合并必失败）。
 name: auto-release
 
 on:
+  push:
+    branches: [main]
   schedule:
     - cron: "17 */2 * * *"
   workflow_dispatch:
@@ -14,47 +18,43 @@ concurrency:
 permissions:
   contents: write
   actions: write
+  issues: write
 
 jobs:
-  sync-and-build:
+  build:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Detect upstream changes
-        id: detect
-        run: |
-          set -euo pipefail
-          git remote add upstream https://github.com/zai-org/ZCode.git
-          git fetch upstream main --no-tags -q
-          UP=$(git rev-parse upstream/main)
-          CUR=$(git rev-parse origin/main)
-          echo "upstream=$UP"
-          if git merge-base --is-ancestor "$UP" "$CUR"; then
-            echo "sync=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "sync=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Merge upstream into sync branch
-        if: steps.detect.outputs.sync == 'true'
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -B sync/upstream-auto origin/main
-          git merge --no-edit upstream/main
-          git push origin sync/upstream-auto --force-with-lease
-
       - name: Dispatch release build
-        if: steps.detect.outputs.sync == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           VER=$(node -p "require('./package.json').version")
-          echo "dispatch version=$VER ref=sync/upstream-auto"
-          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref sync/upstream-auto \
+          echo "dispatch version=$VER ref=${GITHUB_REF_NAME}"
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "${GITHUB_REF_NAME}" \
             -f version="$VER" -F prerelease=true -F build_artifacts=true -F keep_draft=true
+
+  check-upstream:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Report upstream drift
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git remote add upstream https://github.com/zai-org/ZCode.git
+          git fetch upstream main --no-tags -q
+          if git merge-base --is-ancestor upstream/main origin/main; then
+            echo "upstream already contained; nothing to do"
+            exit 0
+          fi
+          COUNT=$(git rev-list --count origin/main..upstream/main)
+          echo "::warning::upstream has $COUNT new commit(s)"
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "上游 zai-org/ZCode 有 $COUNT 个新提交待同步" \
+            --body "自动检查发现 zai-org/ZCode main 领先于本仓库 main $COUNT 个提交。合并存在冲突，需人工或 upstream-audit 流程同步后再合并。" || true
