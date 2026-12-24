@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { type Locale } from "@zcode/shared";
+import { getStealthWindowTitle } from "./stealthIdentity.js";
 import type { ForceUpdateDialogText, ForceUpdateGuardLogger } from "./forceUpdateGuard.js";
 import type { ForceAutoUpdateState } from "./autoUpdater.js";
 
@@ -102,7 +103,7 @@ function renderForceUpdatePromptHtml(text: ForceUpdateDialogText, locale: Locale
     .join("");
   const stateMessages = JSON.stringify(messages);
   const initialState = JSON.stringify({
-    title: text.title,
+    title: getStealthWindowTitle() ?? text.title,
     message: text.message,
     detailHtml: detailLines,
     autoButton: text.autoUpdateButton,

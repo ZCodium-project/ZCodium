@@ -6,6 +6,7 @@
  */
 import { app, BrowserWindow, nativeTheme } from "electron";
 import { join } from "node:path";
+import { applyStealthWindowTitle, getStealthWindowTitle } from "./stealthIdentity.js";
 
 interface DataRootDecisionWindowOptions {
   /** 窗口被关闭（用户点 X 或进程退出）时回调；决策流程据此退出应用。 */
@@ -33,7 +34,7 @@ export function createDataRootDecisionWindow(
     minimizable: false,
     maximizable: false,
     fullscreenable: false,
-    title: "ZCodium",
+    title: getStealthWindowTitle() ?? "Startup",
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#101014" : "#f5f5f7",
     show: false,
     webPreferences: {
@@ -42,6 +43,7 @@ export function createDataRootDecisionWindow(
       nodeIntegration: false,
     },
   });
+  applyStealthWindowTitle(win);
   instance = win;
 
   win.once("ready-to-show", () => {

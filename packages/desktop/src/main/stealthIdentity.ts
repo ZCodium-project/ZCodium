@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { app } from "electron";
+import { app, type BrowserWindow } from "electron";
 import {
   resolveStealthIdentity,
   type StealthIdentity,
@@ -15,6 +15,9 @@ const MODE_ENV = "ZCODE_STEALTH_MODE";
 const TITLE_ENV = "ZCODE_STEALTH_TITLE";
 const TAG_ENV = "ZCODE_STEALTH_TAG";
 const SNAPSHOT_FILE_NAME = "stealth-identity.json";
+
+// 本次启动的标题，供所有辅助窗口复用。
+let currentTitle: string | null = null;
 
 function resolveMode(): StealthIdentityMode {
   return process.env[MODE_ENV]?.trim().toLowerCase() === "stable" ? "stable" : "per-launch";
@@ -69,6 +72,34 @@ export function initStealthIdentity(): StealthIdentity {
     overrideTag: process.env[TAG_ENV] ?? null,
   });
   persistSnapshot(snapshotPath, identity);
+  currentTitle = identity.title;
   logger.info(`[stealth] mode=${identity.mode} title=${identity.title} tag=${identity.processTag}`);
   return identity;
+}
+
+export function getStealthWindowTitle(): string | null {
+  return currentTitle;
+}
+
+/**
+ * 把窗口标题钉在本次启动身份上。
+ * 页面仍可写 document.title（部分内部 IPC 依赖标题变化传信号），原生标题保持固定，
+ * 否则任务栏、Alt-Tab 与窗口枚举会重新读到产品名。
+ */
+export function applyStealthWindowTitle(win: BrowserWindow, title?: string | null): void {
+  const normalized = (title ?? currentTitle)?.trim();
+  if (!normalized) {
+    return;
+  }
+  const apply = () => {
+    if (!win.isDestroyed() && win.getTitle() !== normalized) {
+      win.setTitle(normalized);
+    }
+  };
+  win.on("page-title-updated", (event) => {
+    event.preventDefault();
+    apply();
+  });
+  win.webContents.on("did-finish-load", apply);
+  apply();
 }

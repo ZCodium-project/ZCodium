@@ -1,0 +1,60 @@
+# 上游自动构建：定时检查 zai-org/ZCode 是否有新 commit，有则合并到 sync 分支并触发 Release 工作流出包（draft 预发布）。
+# 与 upstream-audit.yml 的区别：本工作流不发 issue / PR，只负责"有更新就出包"。
+name: auto-release
+
+on:
+  schedule:
+    - cron: "17 */2 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  sync-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect upstream changes
+        id: detect
+        run: |
+          set -euo pipefail
+          git remote add upstream https://github.com/zai-org/ZCode.git
+          git fetch upstream main --no-tags -q
+          UP=$(git rev-parse upstream/main)
+          CUR=$(git rev-parse origin/main)
+          echo "upstream=$UP"
+          if git merge-base --is-ancestor "$UP" "$CUR"; then
+            echo "sync=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "sync=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Merge upstream into sync branch
+        if: steps.detect.outputs.sync == 'true'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B sync/upstream-auto origin/main
+          git merge --no-edit upstream/main
+          git push origin sync/upstream-auto --force-with-lease
+
+      - name: Dispatch release build
+        if: steps.detect.outputs.sync == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VER=$(node -p "require('./package.json').version")
+          echo "dispatch version=$VER ref=sync/upstream-auto"
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref sync/upstream-auto \
+            -f version="$VER" -F prerelease=true -F build_artifacts=true -F keep_draft=true

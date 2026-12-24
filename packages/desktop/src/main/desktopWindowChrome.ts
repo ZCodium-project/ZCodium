@@ -1,4 +1,5 @@
 /* eslint-disable max-lines -- 桌面窗口 chrome、webview 安全策略和 popup 路由共享同一 BrowserWindow 生命周期上下文。 */
+import { applyStealthWindowTitle } from "./stealthIdentity.js";
 import { app, BrowserWindow, Menu, nativeImage, nativeTheme, screen, shell } from "electron";
 import { join } from "node:path";
 import type {
@@ -564,29 +565,6 @@ function buildTextContextMenuTemplate(
   }
 
   return [];
-}
-
-/**
- * 锁定窗口标题为本次启动身份。
- * 页面仍可写 document.title（部分 IPC 靠标题变化传信号），但原生窗口标题必须固定，
- * 否则任务栏悬停、Alt-Tab 与窗口枚举会读到产品名。
- */
-function applyStealthWindowTitle(win: BrowserWindow, title?: string): void {
-  const normalized = title?.trim();
-  if (!normalized) {
-    return;
-  }
-  const apply = () => {
-    if (!win.isDestroyed() && win.getTitle() !== normalized) {
-      win.setTitle(normalized);
-    }
-  };
-  win.on("page-title-updated", (event) => {
-    event.preventDefault();
-    apply();
-  });
-  win.webContents.on("did-finish-load", apply);
-  apply();
 }
 
 export function createBrowserWindow(options: {
