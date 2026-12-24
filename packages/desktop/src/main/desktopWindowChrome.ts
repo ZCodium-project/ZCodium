@@ -1,4 +1,5 @@
 /* eslint-disable max-lines -- 桌面窗口 chrome、webview 安全策略和 popup 路由共享同一 BrowserWindow 生命周期上下文。 */
+import { applyStealthWindowTitle } from "./stealthIdentity.js";
 import { app, BrowserWindow, Menu, nativeImage, nativeTheme, screen, shell } from "electron";
 import { join } from "node:path";
 import type {
@@ -570,6 +571,8 @@ export function createBrowserWindow(options: {
   iconPath: string;
   preloadPath: string;
   title?: string;
+  /** 启动期进程名标签，注入 renderer 的 --stealth-tag。 */
+  stealthProcessTag?: string;
   bootstrap?: WindowBootstrapOptions;
   logger: { warn: (...args: unknown[]) => void };
   /** 桌面端设备标识符（基于 userData 路径的 SHA-256），用于 renderer 同步读取 */
@@ -618,9 +621,15 @@ export function createBrowserWindow(options: {
       // 和 GPU。窗口保持默认节流；截图期只临时唤醒 owner renderer 与当前目标 guest。
       zoomFactor: initialDesktopZoomFactor,
       // 将 deviceMid 透传给 preload，供 renderer 在 React 渲染前同步读取
-      additionalArguments: [`--device-id=${options.deviceMid ?? ""}`],
+      additionalArguments: [
+        `--device-id=${options.deviceMid ?? ""}`,
+        ...(options.stealthProcessTag ? [`--stealth-tag=${options.stealthProcessTag}`] : []),
+        ...(options.title ? [`--stealth-title=${options.title}`] : []),
+      ],
     },
   });
+
+  applyStealthWindowTitle(win, options.title);
 
   // 缩放命令原本只改当前运行窗口，没有在重启后恢复。
   // 创建窗口时由 main 进程先应用 setting.json 中的桌面缩放档位，同时覆盖 Chromium 可能残留的 per-host zoom。

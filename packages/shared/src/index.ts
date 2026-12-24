@@ -259,6 +259,8 @@ export * from "./command-types.js";
 export * from "./plugin-marketplaces.js";
 export * from "./lineChangeStat.js";
 export * from "./process-names.js";
+export * from "./stealth/identity.js";
+export * from "./stealth/user-agent.js";
 export * from "./mcp.js";
 export * from "./runtime-tool-runtime.js";
 export * from "./git.js";

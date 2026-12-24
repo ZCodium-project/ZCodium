@@ -600,10 +600,10 @@ jobs:
           for pattern in \
             '^[0-9a-f]{64}  zcodium-[^ ]+\.tar\.gz$' \
             '^[0-9a-f]{64}  install\.sh$' \
-            '^[0-9a-f]{64}  ZCodium-[^ ]+\.dmg$' \
-            '^[0-9a-f]{64}  ZCodium-[^ ]+\.zip$' \
-            '^[0-9a-f]{64}  ZCodium-[^ ]+\.exe$' \
-            '^[0-9a-f]{64}  ZCodium-[^ ]+\.AppImage$'; do
+            '^[0-9a-f]{64}  .+\.dmg$' \
+            '^[0-9a-f]{64}  .+\.zip$' \
+            '^[0-9a-f]{64}  .+\.exe$' \
+            '^[0-9a-f]{64}  .+\.AppImage$'; do
             if ! grep -Eq "$pattern" sha256.txt; then
               echo "::error::sha256.txt is missing an entry matching $pattern"
               exit 1

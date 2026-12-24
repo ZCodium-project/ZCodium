@@ -1,3 +1,4 @@
+import { applyStealthWindowTitle } from "./stealthIdentity.js";
 import type { AboutPanelOptionsOptions, BrowserWindow, MessageBoxReturnValue } from "electron";
 import { existsSync, readFileSync } from "node:fs";
 import { arch, hostname, platform, release, type, version as osVersion } from "node:os";
@@ -276,6 +277,7 @@ export async function showAboutDialog(
       sandbox: true,
     },
   });
+  applyStealthWindowTitle(aboutWindow);
   aboutWindow.setMenuBarVisibility(false);
   aboutWindow.once("ready-to-show", () => {
     aboutWindow.show();

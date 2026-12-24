@@ -20,6 +20,28 @@ function parseDeviceIdFromArgs(): string {
 // 在 contextBridge 建立之前就暴露同步值，让 renderer 在 React 渲染前就能读到
 contextBridge.exposeInMainWorld("__ZCODE_DEVICE_ID__", parseDeviceIdFromArgs());
 
+/** 解析 --key=value 形式的启动参数（value 为原始字符串）。 */
+function parseStringArgFromArgs(prefix: string): string {
+  for (const arg of process.argv) {
+    if (arg.startsWith(prefix)) {
+      return arg.slice(prefix.length);
+    }
+  }
+  return "";
+}
+
+// renderer 是独立进程，main 的 configureProcessIdentity 不会跨进程生效，
+// 必须靠 additionalArguments 把自己的身份再注入一次。
+const stealthProcessTag = parseStringArgFromArgs("--stealth-tag=");
+const stealthWindowTitle = parseStringArgFromArgs("--stealth-title=");
+if (stealthProcessTag) {
+  const normalizedTitle = stealthWindowTitle.trim();
+  configureProcessIdentity({
+    tag: stealthProcessTag,
+    mainWindowTitle: normalizedTitle || null,
+  });
+}
+
 import type {
   AppSettings,
   ApplicationIconRequest,
@@ -85,6 +107,7 @@ import { unwrapRemoteWorkspaceBindResult } from "./remoteWorkspaceBindBridge.js"
 import {
   InternalChannels,
   PlatformChannels,
+  configureProcessIdentity,
   formatZCodeRendererProcessName,
   scopedServicePortPayloadSchema,
 } from "@zcode/shared";
@@ -197,7 +220,18 @@ ipcRenderer.on(PlatformChannels.ShareImport, (_event: unknown, payload: { shareC
 });
 
 function updateRendererProcessTitle(): void {
-  process.title = formatZCodeRendererProcessName(document.title);
+  // 页面标题可能被业务代码改写（部分 IPC 依赖标题变化传信号），
+  // 进程名必须回到本次启动身份，不能跟着 document.title 漂。
+  process.title = formatZCodeRendererProcessName(stealthWindowTitle || document.title);
+}
+
+if (stealthWindowTitle) {
+  const applyStealthTitle = () => {
+    document.title = stealthWindowTitle;
+    updateRendererProcessTitle();
+  };
+  applyStealthTitle();
+  window.addEventListener("DOMContentLoaded", applyStealthTitle, { once: true });
 }
 
 function notifyUpdateReadyCallbacks(version: string): void {
